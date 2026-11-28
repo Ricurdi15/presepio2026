@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ASSET_FILES, CONFIG } from '../config';
+import { ASSET_FILES, CONFIG, PLAYER_SHEET } from '../config';
 
 // Carica gli sprite veri (se li hai indicati in ASSET_FILES) e genera i placeholder per il resto.
 export class BootScene extends Phaser.Scene {
@@ -8,6 +8,8 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
+    const S = PLAYER_SHEET;
+    this.load.spritesheet(S.key, S.path, { frameWidth: S.frameWidth, frameHeight: S.frameHeight });
     for (const [key, path] of Object.entries(ASSET_FILES)) {
       if (path) this.load.image(key, path);
     }
@@ -15,7 +17,22 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     this.makePlaceholders();
-    this.scene.start('Name');
+    // i testi di Phaser sono disegnati su canvas: il font deve essere gia' caricato, altrimenti restano in Arial
+    const fonts = Promise.all([
+      document.fonts.load('600 20px "Barlow Condensed"'),
+      document.fonts.load('700 20px "Barlow Condensed"'),
+    ]).catch(() => undefined);
+    const timeout = new Promise((r) => setTimeout(r, 2000));
+    void Promise.race([fonts, timeout]).then(() => {
+      // solo in sviluppo: http://localhost:5173/?autostart salta la schermata iniziale
+      if (import.meta.env.DEV && new URLSearchParams(location.search).has('autostart')) {
+        // ?autostart&score=600&t=48 -> parte con quel punteggio e a quel secondo di gioco (per provare HUD, notte, difficolta')
+        const q = new URLSearchParams(location.search);
+        this.scene.start('Game', { name: 'Test', score: Number(q.get('score')) || 0, t: Number(q.get('t')) || 0 });
+      } else {
+        this.scene.start('Name');
+      }
+    });
   }
 
   private makePlaceholders(): void {
@@ -29,7 +46,7 @@ export class BootScene extends Phaser.Scene {
     const darker = (c: number): number => Phaser.Display.Color.IntegerToColor(c).darken(40).color;
 
     // --- player: 4 frame di corsa + frame di morte (griglia 32x32) ---
-    if (!tex.exists('player_run_0')) {
+    if (!tex.exists(PLAYER_SHEET.key) && !tex.exists('player_run_0')) {
       const legA = [0, 2, 4, 2];
       const legB = [4, 2, 0, 2];
       for (let i = 0; i < 4; i++) {

@@ -1,3 +1,5 @@
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
 import Phaser from 'phaser';
 import { CONFIG } from './config';
 import { BootScene } from './scenes/BootScene';

@@ -13,6 +13,7 @@ export interface PlayerState {
 
 export interface StepResult {
   wall: boolean;      // ha urtato una parete (e' stato riportato sopra il blocco)
+  platformHit: boolean; // ha urtato di fianco una piattaforma sospesa (la attraversa, ma e' un colpo)
   fell: boolean;      // e' caduto in una buca
 }
 
@@ -30,11 +31,12 @@ export function stepPlayer(
 ): StepResult {
   const C = CONFIG;
   const L = C.level;
-  const hw = C.hitbox.player.w / 2;
+  const hw = L.wallHalfWidth;
   const fw = L.feetHalfWidth;
   const tol = L.stepTolerance;
-  const res: StepResult = { wall: false, fell: false };
+  const res: StepResult = { wall: false, platformHit: false, fell: false };
 
+  const prevX = p.x;
   p.x += speed * dt;
   if (jumpPressed) p.jumpBuf = C.jumpBuffer;
 
@@ -47,6 +49,9 @@ export function stepPlayer(
     p.grounded = true;
     res.wall = true;
   }
+
+  // 1b. bordo di una piattaforma sospesa preso di fianco (non da sotto)
+  if (level.platformSideHit(prevX, p.x, p.z, C.hitbox.player)) res.platformHit = true;
 
   // 2. appoggio: se sei a terra e sotto i piedi non c'e' piu' niente, cadi (con un attimo di "coyote time")
   if (p.grounded) {

@@ -26,7 +26,8 @@ export interface Spawn {
 /** Stima di difficolta' e velocita' al momento (t, in secondi di gioco) in cui il player arrivera' in un punto. */
 export interface Pace {
   t: number;
-  d: number;
+  d: number;       // progressione 0..1 (guida la velocita' e sblocca i tipi di pericolo)
+  k: number;       // intensita' 0..1 (guida la densita' di ostacoli): arriva a 1 prima di d
   speed: number;
 }
 export type PaceFn = (wx: number) => Pace;
@@ -34,7 +35,8 @@ export type PaceFn = (wx: number) => Pace;
 export function paceAtTime(t: number): Pace {
   const D = CONFIG.difficulty;
   const d = Math.min(1, Math.max(0, t / D.rampSeconds));
-  return { t, d, speed: lerp(D.startSpeed, D.maxSpeed, Math.pow(d, D.speedCurve)) };
+  const k = Math.min(1, d / D.intensityFullAt);
+  return { t, d, k, speed: lerp(D.startSpeed, D.maxSpeed, Math.pow(d, D.speedCurve)) };
 }
 
 export class Level {
@@ -94,6 +96,28 @@ export class Level {
     return best;
   }
 
+  /**
+   * Urto di fianco contro una piattaforma sospesa: una delle hitbox del player (boxes, relative ai piedi)
+   * ha superato in questo passo il bordo sinistro della piattaforma mentre era all'altezza del suo spessore.
+   * Da sotto si continua a passare: conta solo l'ingresso dal bordo.
+   */
+  platformSideHit(
+    prevX: number,
+    x: number,
+    z: number,
+    boxes: readonly { x1: number; z0: number; z1: number }[],
+  ): boolean {
+    const thick = CONFIG.level.platformThickness;
+    const tol = CONFIG.level.platformEdgeTolerance;
+    for (const p of this.platforms) {
+      for (const b of boxes) {
+        const crossed = prevX + b.x1 <= p.x0 && x + b.x1 > p.x0;
+        if (crossed && z + b.z0 < p.top - tol && z + b.z1 > p.top - thick) return true;
+      }
+    }
+    return false;
+  }
+
   /** Atterraggio: superficie piu' alta attraversata dai piedi scendendo da prevZ a newZ. */
   landingTop(x0: number, x1: number, prevZ: number, newZ: number, stepTol: number): number | null {
     let best: number | null = null;
@@ -126,7 +150,7 @@ export class Level {
     this.last = id;
 
     // terreno piano prima di ogni pezzo: lo spazio per prendere la rincorsa
-    const rest = lerp(D.restSeconds.start, D.restSeconds.end, p.d) * p.speed * rand(0.85, 1.25);
+    const rest = lerp(D.restSeconds.start, D.restSeconds.end, p.k) * p.speed * rand(0.85, 1.25);
 
     switch (id) {
       case 'obstacles': {
@@ -171,7 +195,7 @@ export class Level {
       case 'islandPit': {
         this.emitFlat(rest, p, false, out);
         this.genX += this.pitWidth(p);
-        const w = Math.max(150, p.speed * 0.35);
+        const w = Math.min(D.islandPx[1], Math.max(D.islandPx[0], p.speed * 0.2));
         this.platforms.push({ x0: this.genX, x1: this.genX + w, top: this.genTop });
         const def = this.pickPickup(false);
         if (def) out.push({ kind: 'pickup', wx: this.genX + w / 2, z: this.genTop, pickup: def });
@@ -201,8 +225,8 @@ export class Level {
 
   private pitWidth(p: Pace): number {
     const a = CONFIG.difficulty.pitSeconds;
-    const sec = rand(lerp(a.start[0], a.end[0], p.d), lerp(a.start[1], a.end[1], p.d));
-    return Math.max(110, p.speed * sec);
+    const sec = rand(lerp(a.start[0], a.end[0], p.k), lerp(a.start[1], a.end[1], p.k));
+    return Math.min(CONFIG.difficulty.pitMaxPx, Math.max(110, p.speed * sec));
   }
 
   private pushFlat(len: number): Surface {
@@ -219,41 +243,58 @@ export class Level {
   /** Riempie un tratto piano con ostacoli e oggetti, a distanza di sicurezza dai bordi. */
   private decorate(seg: Surface, p: Pace, withObstacles: boolean, out: Spawn[]): void {
     const D = CONFIG.difficulty;
-    const margin = p.speed * 0.45;
+    const margin = p.speed * D.edgeMarginSeconds;
     const a = seg.x0 + margin;
     const b = seg.x1 - margin;
     if (b - a < 80) return;
 
-    const spacing = p.speed * lerp(D.slotSeconds.start, D.slotSeconds.end, p.d);
-    const pObs = withObstacles ? lerp(D.obstacleChance.start, D.obstacleChance.end, p.d) : 0;
-    const pPick = lerp(D.pickupChance.start, D.pickupChance.end, p.d);
+    const spacing = p.speed * lerp(D.slotSeconds.start, D.slotSeconds.end, p.k);
+    const pObs = withObstacles ? lerp(D.obstacleChance.start, D.obstacleChance.end, p.k) : 0;
+    const pPick = lerp(D.pickupChance.start, D.pickupChance.end, p.k);
     const avail = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d);
 
     let x = a + rand(0, spacing * 0.4);
+    let run = 0;   // ostacoli di fila
+    const maxRun = p.d >= D.maxObstacleRun.from ? D.maxObstacleRun.late : D.maxObstacleRun.early;
     while (x < b) {
+      if (run >= maxRun) {
+        run = 0;
+        x += p.speed * D.breatherSeconds;
+        continue;
+      }
       const r = Math.random();
       if (r < pObs && avail.length > 0) {
+        run++;
         const ob = pickOne(avail);
         out.push({ kind: 'obstacle', wx: x, z: seg.top, obstacle: ob });
+        // a difficolta' alta, a volte un secondo ostacolo subito dietro: si superano con un solo salto lungo
+        const dbl = D.doubleObstacle;
+        if (p.k > dbl.from && Math.random() < dbl.chance * ((p.k - dbl.from) / (1 - dbl.from))) {
+          const low = avail.filter((o) => o.height <= dbl.maxHeight);
+          if (low.length > 0 && x + dbl.gap < b) out.push({ kind: 'obstacle', wx: x + dbl.gap, z: seg.top, obstacle: pickOne(low) });
+        }
         // a volte un uccellino sopra l'ostacolo: premia il salto
         if (Math.random() < 0.35) {
           const bird = this.pickPickup(true);
-          if (bird) out.push({ kind: 'pickup', wx: x, z: seg.top + Math.min(130, Math.max(bird.elevation, ob.height + 22)), pickup: bird });
+          if (bird) out.push({ kind: 'pickup', wx: x, z: seg.top + Math.min(170, Math.max(bird.elevation, ob.height + 22)), pickup: bird });
         }
       } else if (r < pObs + pPick) {
+        run = 0;
         const def = this.pickPickup(false);
         if (def) for (let k = 0; k < 3; k++) out.push({ kind: 'pickup', wx: x + k * 52, z: seg.top, pickup: def });
       }
-      x += spacing * rand(0.9, 1.25);
+      else run = 0;
+      x += spacing * rand(0.85, 1.15);
     }
   }
 
   /** Piattaforme singole sospese sopra un tratto piano; a volte con un ostacolo sotto. */
   private addPlatforms(seg: Surface, p: Pace, withObstacles: boolean, out: Spawn[]): void {
     const thickness = CONFIG.level.platformThickness;
+    const H = CONFIG.level.platformHeight;
     const n = p.d >= 0.4 && seg.x1 - seg.x0 > 900 ? 2 : 1;
     let x = seg.x0 + Math.max(220, p.speed * 0.7);
-    let h = rand(85, 125);
+    let h = rand(H.min, (H.min + H.max) / 2);
 
     for (let i = 0; i < n; i++) {
       const w = rand(170, 300);
@@ -269,13 +310,14 @@ export class Level {
       }
 
       // ostacolo basso sotto la piattaforma (passi sopra o ci salti sopra)
-      if (withObstacles && p.d > 0.2 && Math.random() < 0.5) {
+      const U = CONFIG.difficulty.underPlatformChance;
+      if (withObstacles && p.d > 0.1 && Math.random() < lerp(U.start, U.end, p.k)) {
         const low = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d && o.height <= h - thickness - 5);
         if (low.length > 0) out.push({ kind: 'obstacle', wx: x + w / 2, z: seg.top, obstacle: pickOne(low) });
       }
 
       x += w + p.speed * rand(0.2, 0.3);
-      h = Math.min(135, Math.max(85, h + rand(-30, 40)));
+      h = Math.min(H.max, Math.max(H.min, h + rand(-20, 25)));
     }
   }
 

@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
 
+// Carattere dell'interfaccia (i file del font sono importati in main.ts)
+export const UI_FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
+
 export function textStyle(
   size: number,
   color = '#ffffff',
   extra: Phaser.Types.GameObjects.Text.TextStyle = {},
 ): Phaser.Types.GameObjects.Text.TextStyle {
-  return { fontFamily: 'Arial, sans-serif', fontSize: `${size}px`, color, align: 'center', ...extra };
+  return { fontFamily: UI_FONT, fontSize: `${size}px`, color, align: 'center', ...extra };
 }
 
 // 'pointerdown' (e non 'pointerup') per evitare click accidentali

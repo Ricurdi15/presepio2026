@@ -28,10 +28,13 @@ export interface WorldObj extends HitData {
   done: boolean;
 }
 
-/** Hitbox del player: wx = posizione x nel mondo, feet = z dei piedi. */
-export function playerBox(wx: number, feet: number): Box {
-  const { w, h } = CONFIG.hitbox.player;
-  return { x0: wx - w / 2, x1: wx + w / 2, z0: feet, z1: feet + h };
+/** Hitbox del player (cammello + cavaliere): wx = posizione x nel mondo, feet = z dei piedi. */
+export function playerBoxes(wx: number, feet: number): Box[] {
+  return CONFIG.hitbox.player.map((b) => ({ x0: wx + b.x0, x1: wx + b.x1, z0: feet + b.z0, z1: feet + b.z1 }));
+}
+
+export function overlapsAny(boxes: Box[], b: Box): boolean {
+  return boxes.some((a) => overlaps(a, b));
 }
 
 export function objectBox(o: HitData): Box {

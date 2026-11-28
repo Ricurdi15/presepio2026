@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG, DEBUG } from './config';
-import { objectBox, overlaps, playerBox } from './hitbox';
+import { objectBox, overlapsAny, playerBoxes } from './hitbox';
 import type { Box, WorldObj } from './hitbox';
 import type { Level } from './level';
 
@@ -36,7 +36,7 @@ export class DebugGizmos {
 
     const L = CONFIG.level;
     const off = CONFIG.playerX - info.distance;   // schermo = mondo + off
-    const pBox = playerBox(info.distance, info.z);
+    const pBoxes = playerBoxes(info.distance, info.z);
 
     if (DEBUG.terrain) {
       g.lineStyle(3, 0xffff00, 0.9);
@@ -49,6 +49,7 @@ export class DebugGizmos {
       for (const s of info.level.platforms) {
         const y = L.baselineY - s.top;
         g.lineBetween(s.x0 + off, y, s.x1 + off, y);
+        g.lineBetween(s.x0 + off, y, s.x0 + off, y + L.platformThickness);   // bordo che fa perdere una vita
       }
       // appoggio dei piedi
       g.lineStyle(4, 0xff00ff, 1);
@@ -57,10 +58,10 @@ export class DebugGizmos {
     }
 
     if (DEBUG.hitboxes) {
-      this.drawBox(off, pBox, 0x00ff55);
+      for (const b of pBoxes) this.drawBox(off, b, 0x00ff55);
       for (const o of info.objects) {
         const b = objectBox(o);
-        const hit = overlaps(pBox, b);
+        const hit = overlapsAny(pBoxes, b);
         const base = o.kind === 'obstacle' ? 0xff3333 : o.air ? 0x4dc3ff : 0xffd400;
         this.drawBox(off, b, hit ? 0xffffff : base);
       }

@@ -74,5 +74,10 @@ export async function reportGame(info: {
 }): Promise<GameReport> {
   const r = await call<{ guest: boolean; best: number; isRecord: boolean; authError: boolean }>('/api/game', info);
   if (r.authError) clearSession();
+  else if (!r.guest) {
+    // tiene aggiornato il record mostrato nella schermata iniziale
+    const s = getSession();
+    if (s && r.best > s.best) setSession({ ...s, best: r.best });
+  }
   return { guest: r.guest, best: r.best, isRecord: r.isRecord, expired: r.authError };
 }

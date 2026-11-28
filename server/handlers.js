@@ -27,12 +27,12 @@ function secret() {
 }
 
 function sign(user) {
-  return jwt.sign({ sub: String(user._id), name: user.username }, secret(), { expiresIn: '30d' });
+  return jwt.sign({ sub: String(user._id), name: user.username }, secret(), { expiresIn: '30d', algorithm: 'HS256' });
 }
 
 function verifyHeader(header) {
   if (!header.startsWith('Bearer ')) return null;
-  try { return jwt.verify(header.slice(7), secret()); } catch { return null; }
+  try { return jwt.verify(header.slice(7), secret(), { algorithms: ['HS256'] }); } catch { return null; }
 }
 
 function validateCreds(username, password) {
