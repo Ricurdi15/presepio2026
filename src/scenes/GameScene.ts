@@ -23,6 +23,7 @@ type Keys =Record<'space', Phaser.Input.Keyboard.Key>;
 export class GameScene extends Phaser.Scene {
   private playerName = 'Player';
   private character = 'melchiorre';
+  private glowT = 0;
   private peek = 0;   // solo sviluppo: sposta l'inquadratura in avanti di tanti pixel
 
   private state: GameState = 'playing';
@@ -205,7 +206,10 @@ export class GameScene extends Phaser.Scene {
       const t = sp.pickup;
       const k = CONFIG.hitbox.pickupScale;
       const s = this.add.image(0, 0, t.key).setOrigin(0.5, 1).setDisplaySize(t.width, t.height).setDepth(12).setTint(amb);
-      this.objects.push({ s, kind: 'pickup', air: sp.air ?? false, wx: sp.wx, z: sp.z, hitW: t.width * k, hitH: t.height * k, points: t.points, done: false });
+      // alone luminoso: non segue la luce del giorno, quindi di notte i doni brillano
+      const glowSize = Math.max(t.width, t.height) * 2.3;
+      const glow = this.add.image(0, 0, 'glow').setDisplaySize(glowSize, glowSize).setDepth(11).setBlendMode(Phaser.BlendModes.ADD);
+      this.objects.push({ s, glow, kind: 'pickup', air: sp.air ?? false, wx: sp.wx, z: sp.z, hitW: t.width * k, hitH: t.height * k, points: t.points, done: false });
     }
   }
 
@@ -213,6 +217,7 @@ export class GameScene extends Phaser.Scene {
     this.objects = this.objects.filter((o) => {
       if (o.wx >= fromX && o.wx <= toX) {
         o.s.destroy();
+        o.glow?.destroy();
         return false;
       }
       return true;
@@ -299,6 +304,7 @@ export class GameScene extends Phaser.Scene {
           this.checkTarget();
           this.hud.popup(o.s.x, o.s.y - o.s.displayHeight, o.points);
           o.s.destroy();
+          o.glow?.destroy();
           this.objects.splice(i, 1);
           continue;
         }
@@ -310,6 +316,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (o.wx - this.pl.x + C.playerX < -150) {
         o.s.destroy();
+        o.glow?.destroy();
         this.objects.splice(i, 1);
       }
     }
@@ -355,7 +362,12 @@ export class GameScene extends Phaser.Scene {
     this.water.update(dt, this.pl.x + this.peek, this.sky.ambient);
     this.terrain.draw(this.level, off, this.sky.ambient, (c) => this.sky.shade(c));
 
-    for (const o of this.objects) o.s.setPosition(o.wx + off, L.baselineY - o.z);
+    this.glowT += dt;
+    for (const o of this.objects) {
+      o.s.setPosition(o.wx + off, L.baselineY - o.z);
+      // l'alone resta centrato sul dono e pulsa piano (ogni dono con un ritmo un po' sfasato)
+      o.glow?.setPosition(o.s.x, o.s.y - o.s.displayHeight / 2).setAlpha(0.6 + 0.2 * Math.sin(this.glowT * 4 + o.wx * 0.01));
+    }
 
     this.player.setPosition(C.playerX - this.peek, L.baselineY - this.pl.z);
 

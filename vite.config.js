@@ -56,4 +56,6 @@ function localApi() {
 
 export default defineConfig({
   plugins: [localApi()],
+  // cambia a ogni build: messa in coda agli indirizzi delle immagini, obbliga il browser a riscaricarle
+  define: { __ASSET_VERSION__: JSON.stringify(Date.now().toString(36)) },
 });

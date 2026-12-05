@@ -7,6 +7,7 @@ import { NameScene } from './scenes/NameScene';
 import { SelectScene } from './scenes/SelectScene';
 import { GameScene } from './scenes/GameScene';
 import { GameOverScene } from './scenes/GameOverScene';
+import { addFullscreenButton } from './fullscreen';
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -19,3 +20,5 @@ new Phaser.Game({
   input: { activePointers: 3 },     // multi-touch (swipe + salto insieme)
   scene: [BootScene, NameScene, SelectScene, GameScene, GameOverScene],
 });
+
+addFullscreenButton();

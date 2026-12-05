@@ -34,6 +34,7 @@ export interface FlyState {
 
 export interface WorldObj extends HitData {
   s: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+  glow?: Phaser.GameObjects.Image;   // alone luminoso dietro ai doni
   kind: 'pickup' | 'obstacle';
   air: boolean;    // solo per i gizmo (doni sospesi)
   fly?: FlyState;

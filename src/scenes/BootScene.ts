@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ASSET_FILES, CHARACTERS, CONFIG, KING_SHEET } from '../config';
+import { ASSET_FILES, CHARACTERS, CONFIG, KING_SHEET, assetUrl } from '../config';
 import { deadKey, getCharacter, loadSelected, runKey } from '../characters';
 
 // Carica tutte le immagini, prepara le animazioni e genera l'ombra del personaggio.
@@ -11,15 +11,15 @@ export class BootScene extends Phaser.Scene {
   preload(): void {
     const K = KING_SHEET;
     for (const c of CHARACTERS) {
-      this.load.spritesheet(runKey(c.id), c.run, { frameWidth: K.frameWidth, frameHeight: K.frameHeight });
-      this.load.image(deadKey(c.id), c.dead);
+      this.load.spritesheet(runKey(c.id), assetUrl(c.run), { frameWidth: K.frameWidth, frameHeight: K.frameHeight });
+      this.load.image(deadKey(c.id), assetUrl(c.dead));
     }
-    for (const p of CONFIG.pickups) this.load.image(p.key, p.path);
+    for (const p of CONFIG.pickups) this.load.image(p.key, assetUrl(p.path));
     for (const o of CONFIG.obstacles) {
-      if (o.sheet) this.load.spritesheet(o.key, o.path, { frameWidth: o.sheet.frameWidth, frameHeight: o.sheet.frameHeight });
-      else this.load.image(o.key, o.path);
+      if (o.sheet) this.load.spritesheet(o.key, assetUrl(o.path), { frameWidth: o.sheet.frameWidth, frameHeight: o.sheet.frameHeight });
+      else this.load.image(o.key, assetUrl(o.path));
     }
-    for (const [key, path] of Object.entries(ASSET_FILES)) this.load.image(key, path);
+    for (const [key, path] of Object.entries(ASSET_FILES)) this.load.image(key, assetUrl(path));
   }
 
   create(): void {
@@ -85,5 +85,20 @@ export class BootScene extends Phaser.Scene {
       g.clear();
     }
     g.destroy();
+
+    if (!tex.exists('glow')) {
+      // alone luminoso morbido (doni e stella cometa): disco chiaro che sfuma nel nulla
+      const c = tex.createCanvas('glow', 128, 128);
+      if (c) {
+        const ctx = c.getContext();
+        const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+        grad.addColorStop(0, 'rgba(255,244,200,0.95)');
+        grad.addColorStop(0.35, 'rgba(255,225,140,0.45)');
+        grad.addColorStop(1, 'rgba(255,210,110,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 128, 128);
+        c.refresh();
+      }
+    }
   }
 }

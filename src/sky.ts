@@ -121,10 +121,17 @@ export class Sky {
   /** La stella cometa attraversa il cielo da sinistra a destra, nella direzione di marcia. */
   comet(): void {
     const W = CONFIG.width;
+    const ADD = Phaser.BlendModes.ADD;
     // il disegno ha la stella a sinistra e la coda a destra: specchiato, la coda resta dietro
-    const img = this.scene.add.image(-120, 190, 'comet').setFlipX(true).setDepth(-250).setAngle(-6);
+    const img = this.scene.add.image(0, 0, 'comet').setFlipX(true);
     img.setScale(210 / img.width);
-    this.scene.tweens.add({ targets: img, x: W + 140, duration: 6500, ease: 'Sine.easeInOut', onComplete: () => img.destroy() });
-    this.scene.tweens.add({ targets: img, y: 110, duration: 6500, ease: 'Sine.easeOut' });
+    // alone: uno largo e tenue su tutta la cometa, uno piu' intenso sulla stella (che ora e' a destra)
+    const halo = this.scene.add.image(10, 0, 'glow').setDisplaySize(420, 190).setBlendMode(ADD).setAlpha(0.55);
+    const core = this.scene.add.image(68, -6, 'glow').setDisplaySize(190, 190).setBlendMode(ADD).setAlpha(0.9);
+    const comet = this.scene.add.container(-240, 200, [halo, core, img]).setDepth(-250).setAngle(-6);
+    const duration = 3400;
+    this.scene.tweens.add({ targets: comet, x: W + 260, duration, ease: 'Sine.easeInOut', onComplete: () => comet.destroy() });
+    this.scene.tweens.add({ targets: comet, y: 110, duration, ease: 'Sine.easeOut' });
+    this.scene.tweens.add({ targets: core, scale: core.scale * 1.25, alpha: 0.65, duration: 260, yoyo: true, repeat: -1 });
   }
 }

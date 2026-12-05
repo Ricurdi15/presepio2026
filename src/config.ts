@@ -113,7 +113,7 @@ export const CONFIG = {
   maxLives: 3,
   // punteggio obiettivo: quando lo raggiungi passa la stella cometa. A 850 un giocatore medio ci arriva
   // dopo ~65 s (stima: ~600 punti a 48 s, ~770 a 60 s), quindi a notte gia' fatta
-  targetScore: 850,
+  targetScore: 1000,
 
   // --- giorno -> notte, in frazioni della progressione (0..1) ---
   night: {
@@ -231,3 +231,11 @@ export const ASSET_FILES: Record<string, string> = {
 
 // Immagine premio che finisce nella cartolina quando si raggiunge l'obiettivo (qualunque proporzione).
 export const PRIZE_IMAGE = '/assets/presepe.png';
+
+/**
+ * Indirizzo di un'immagine con in coda la versione della pubblicazione (?v=...). A ogni nuova pubblicazione
+ * la versione cambia, quindi il browser riscarica le immagini invece di usare quelle vecchie che ha in memoria.
+ * In sviluppo cambia a ogni ricaricamento della pagina.
+ */
+export const assetUrl = (path: string): string =>
+  `${path}?v=${import.meta.env.DEV ? Date.now().toString(36) : __ASSET_VERSION__}`;

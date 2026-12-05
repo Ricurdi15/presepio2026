@@ -1,4 +1,4 @@
-import { PRIZE_IMAGE } from './config';
+import { PRIZE_IMAGE, assetUrl } from './config';
 import { UI_FONT } from './ui';
 
 // Cartolina da salvare/condividere quando si raggiunge l'obiettivo: l'immagine premio dentro una cornice
@@ -74,8 +74,8 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): str
 
 export async function buildShareCard(info: CardInfo): Promise<HTMLCanvasElement> {
   const [logo, prize] = await Promise.all([
-    loadImage(LOGO_PATH),
-    PRIZE_IMAGE ? loadImage(PRIZE_IMAGE) : Promise.resolve(null),
+    loadImage(assetUrl(LOGO_PATH)),
+    PRIZE_IMAGE ? loadImage(assetUrl(PRIZE_IMAGE)) : Promise.resolve(null),
   ]);
 
   const canvas = document.createElement('canvas');
