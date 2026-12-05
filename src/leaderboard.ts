@@ -8,4 +8,8 @@ export const leaderboard = {
   async getTop(n = 10): Promise<ScoreRow[]> {
     return (await fetchLeaderboard()).slice(0, n);
   },
+  /** Classifica completa (il server ne restituisce al massimo 100). */
+  getAll(): Promise<ScoreRow[]> {
+    return fetchLeaderboard(true);
+  },
 };

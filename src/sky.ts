@@ -121,30 +121,10 @@ export class Sky {
   /** La stella cometa attraversa il cielo da sinistra a destra, nella direzione di marcia. */
   comet(): void {
     const W = CONFIG.width;
-    const g = this.scene.add.graphics().setDepth(-250);
-
-    // coda: strisce sempre piu' sottili e trasparenti verso sinistra
-    const LEN = 300;
-    const STEPS = 14;
-    for (let i = 0; i < STEPS; i++) {
-      const t0 = i / STEPS;
-      const t1 = (i + 1) / STEPS;
-      const h0 = 15 * (1 - t0);
-      const h1 = 15 * (1 - t1);
-      g.fillStyle(mix(0xfff6d6, 0xffc46b, t0), 0.75 * (1 - t0) * (1 - t0));
-      g.fillTriangle(-LEN * t0, -h0, -LEN * t0, h0, -LEN * t1, h1);
-      g.fillTriangle(-LEN * t0, -h0, -LEN * t1, -h1, -LEN * t1, h1);
-    }
-    // alone e stella a quattro punte
-    g.fillStyle(0xfff1c2, 0.16).fillCircle(0, 0, 34);
-    g.fillStyle(0xfff1c2, 0.28).fillCircle(0, 0, 21);
-    g.fillStyle(0xfffbea, 1);
-    g.fillTriangle(-34, 0, 34, 0, 0, 7).fillTriangle(-34, 0, 34, 0, 0, -7);
-    g.fillTriangle(0, -34, 0, 34, 7, 0).fillTriangle(0, -34, 0, 34, -7, 0);
-    g.fillCircle(0, 0, 11);
-
-    g.setPosition(-80, 190).setAngle(-7);
-    this.scene.tweens.add({ targets: g, x: W + LEN + 80, duration: 6500, ease: 'Sine.easeInOut', onComplete: () => g.destroy() });
-    this.scene.tweens.add({ targets: g, y: 105, duration: 6500, ease: 'Sine.easeOut' });
+    // il disegno ha la stella a sinistra e la coda a destra: specchiato, la coda resta dietro
+    const img = this.scene.add.image(-120, 190, 'comet').setFlipX(true).setDepth(-250).setAngle(-6);
+    img.setScale(210 / img.width);
+    this.scene.tweens.add({ targets: img, x: W + 140, duration: 6500, ease: 'Sine.easeInOut', onComplete: () => img.destroy() });
+    this.scene.tweens.add({ targets: img, y: 110, duration: 6500, ease: 'Sine.easeOut' });
   }
 }

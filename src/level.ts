@@ -6,7 +6,6 @@ import type { HazardId, ObstacleDef, PickupDef } from './config';
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 const randInt = (a: number, b: number): number => Math.floor(rand(a, b + 1));
-const pickOne = <T>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
 
 /** Superficie orizzontale: da x0 a x1 alla quota `top`. */
 export interface Surface {
@@ -19,6 +18,7 @@ export interface Spawn {
   kind: 'obstacle' | 'pickup';
   wx: number;
   z: number;               // z della base dell'oggetto
+  air?: boolean;           // dono sospeso in aria (serve solo ai gizmo)
   obstacle?: ObstacleDef;
   pickup?: PickupDef;
 }
@@ -197,7 +197,7 @@ export class Level {
         this.genX += this.pitWidth(p);
         const w = Math.min(D.islandPx[1], Math.max(D.islandPx[0], p.speed * 0.2));
         this.platforms.push({ x0: this.genX, x1: this.genX + w, top: this.genTop });
-        const def = this.pickPickup(false);
+        const def = this.pickPickup();
         if (def) out.push({ kind: 'pickup', wx: this.genX + w / 2, z: this.genTop, pickup: def });
         this.genX += w;
         this.genX += this.pitWidth(p);
@@ -252,6 +252,7 @@ export class Level {
     const pObs = withObstacles ? lerp(D.obstacleChance.start, D.obstacleChance.end, p.k) : 0;
     const pPick = lerp(D.pickupChance.start, D.pickupChance.end, p.k);
     const avail = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d);
+    const AIR = CONFIG.level.pickupAirElevation;
 
     let x = a + rand(0, spacing * 0.4);
     let run = 0;   // ostacoli di fila
@@ -265,23 +266,30 @@ export class Level {
       const r = Math.random();
       if (r < pObs && avail.length > 0) {
         run++;
-        const ob = pickOne(avail);
+        const ob = this.weighted(avail)!;
         out.push({ kind: 'obstacle', wx: x, z: seg.top, obstacle: ob });
         // a difficolta' alta, a volte un secondo ostacolo subito dietro: si superano con un solo salto lungo
         const dbl = D.doubleObstacle;
         if (p.k > dbl.from && Math.random() < dbl.chance * ((p.k - dbl.from) / (1 - dbl.from))) {
-          const low = avail.filter((o) => o.height <= dbl.maxHeight);
-          if (low.length > 0 && x + dbl.gap < b) out.push({ kind: 'obstacle', wx: x + dbl.gap, z: seg.top, obstacle: pickOne(low) });
+          const low = avail.filter((o) => !o.fly && o.hitH <= dbl.maxClear);
+          const second = ob.fly ? null : this.weighted(low);
+          if (second) {
+            const gap = (ob.width + second.width) / 2 + dbl.spacing;   // i due sprite non si sovrappongono
+            if (x + gap < b) out.push({ kind: 'obstacle', wx: x + gap, z: seg.top, obstacle: second });
+          }
         }
-        // a volte un uccellino sopra l'ostacolo: premia il salto
+        // a volte un dono sospeso sopra il nemico: premia il salto
         if (Math.random() < 0.35) {
-          const bird = this.pickPickup(true);
-          if (bird) out.push({ kind: 'pickup', wx: x, z: seg.top + Math.min(170, Math.max(bird.elevation, ob.height + 22)), pickup: bird });
+          const gift = this.pickPickup();
+          const clear = (ob.fly?.z ?? 0) + ob.hitDz + ob.hitH;   // altezza da superare
+          if (gift) out.push({ kind: 'pickup', air: true, wx: x, z: seg.top + Math.min(175, Math.max(AIR, clear + 34)), pickup: gift });
         }
       } else if (r < pObs + pPick) {
         run = 0;
-        const def = this.pickPickup(false);
-        if (def) for (let k = 0; k < 3; k++) out.push({ kind: 'pickup', wx: x + k * 52, z: seg.top, pickup: def });
+        // fila di tre doni uguali: a terra oppure in aria (da prendere con un salto)
+        const def = this.pickPickup();
+        const air = Math.random() < 0.3;
+        if (def) for (let k = 0; k < 3; k++) out.push({ kind: 'pickup', air, wx: x + k * 58, z: seg.top + (air ? AIR : 0), pickup: def });
       }
       else run = 0;
       x += spacing * rand(0.85, 1.15);
@@ -303,17 +311,18 @@ export class Level {
       this.platforms.push({ x0: x, x1: x + w, top });
 
       // oggetti appoggiati sulla piattaforma
-      const def = this.pickPickup(false);
+      const def = this.pickPickup();
       if (def) {
-        const cnt = Math.max(2, Math.floor(w / 60));
+        const cnt = Math.max(2, Math.floor(w / 66));
         for (let k = 0; k < cnt; k++) out.push({ kind: 'pickup', wx: x + (w * (k + 0.5)) / cnt, z: top, pickup: def });
       }
 
       // ostacolo basso sotto la piattaforma (passi sopra o ci salti sopra)
       const U = CONFIG.difficulty.underPlatformChance;
       if (withObstacles && p.d > 0.1 && Math.random() < lerp(U.start, U.end, p.k)) {
-        const low = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d && o.height <= h - thickness - 5);
-        if (low.length > 0) out.push({ kind: 'obstacle', wx: x + w / 2, z: seg.top, obstacle: pickOne(low) });
+        const low = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d && !o.fly && o.height <= h - thickness - 5);
+        const ob = this.weighted(low);
+        if (ob) out.push({ kind: 'obstacle', wx: x + w / 2, z: seg.top, obstacle: ob });
       }
 
       x += w + p.speed * rand(0.2, 0.3);
@@ -323,17 +332,18 @@ export class Level {
 
   private birdsOverGap(x: number, w: number, top: number, out: Spawn[]): void {
     if (Math.random() > 0.7) return;
-    const def = this.pickPickup(true);
+    const def = this.pickPickup();
     if (!def) return;
     const n = w > 300 ? 3 : 2;
     for (let i = 0; i < n; i++) {
-      out.push({ kind: 'pickup', wx: x + (w * (i + 1)) / (n + 1), z: top + def.elevation + (i === 1 ? 20 : 0), pickup: def });
+      const z = top + CONFIG.level.pickupAirElevation + (i === 1 ? 20 : 0);
+      out.push({ kind: 'pickup', air: true, wx: x + (w * (i + 1)) / (n + 1), z, pickup: def });
     }
   }
 
-  /** Sceglie un tipo di oggetto: air = true -> in aria (uccellini), false -> a terra. */
-  private pickPickup(air: boolean): PickupDef | null {
-    return this.weighted(CONFIG.pickups.filter((p) => (p.elevation > 0) === air));
+  /** Sceglie uno dei doni (i piu' preziosi escono piu' di rado). */
+  private pickPickup(): PickupDef | null {
+    return this.weighted(CONFIG.pickups);
   }
 
   private weighted<T extends { weight: number }>(list: T[]): T | null {

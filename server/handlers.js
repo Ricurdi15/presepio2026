@@ -149,12 +149,14 @@ export function makeHandlers(getDb) {
 
   const leaderboard = safe(async (req, res) => {
     if (req.method !== 'GET') return send(res, 405, { error: 'Metodo non consentito' });
+    // /api/leaderboard = i primi 10; /api/leaderboard?all=1 = classifica completa (primi 100)
+    const all = new URL(req.url ?? '', 'http://localhost').searchParams.has('all');
     const db = await getDb();
     const rows = await db
       .collection('users')
       .find({ best: { $gt: 0 } })
       .sort({ best: -1, bestAt: 1 })
-      .limit(10)
+      .limit(all ? 100 : 10)
       .project({ username: 1, best: 1 })
       .toArray();
     send(res, 200, { rows: rows.map((r) => ({ name: r.username, score: r.best })) });

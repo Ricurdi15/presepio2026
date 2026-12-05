@@ -2,25 +2,48 @@
 // Unita': pixel su un canvas logico 1280x720 (scalato automaticamente).
 // Coordinate del mondo: x = orizzontale (cresce verso destra), z = altezza sopra la linea base (cresce verso l'alto).
 
-export type PickupShape = 'circle' | 'bird';
+/** Foglio di animazione: frame tutti uguali, in fila. */
+export interface SheetDef {
+  frameWidth: number;
+  frameHeight: number;
+  frames: number;
+  fps: number;
+}
 
 export interface PickupDef {
-  key: string;          // nome texture (e nome file se aggiungi lo sprite vero)
-  color: number;        // colore del placeholder
+  key: string;          // nome texture
+  path: string;         // file in /public
   points: number;
-  elevation: number;    // altezza sopra la superficie: 0 = appoggiato (a terra / su piattaforma), >0 = in aria
   weight: number;       // piu' alto = piu' frequente
-  shape: PickupShape;   // forma del placeholder: 'circle' (a terra) o 'bird' (in aria)
   width: number;        // dimensione a schermo
   height: number;
 }
 
 export interface ObstacleDef {
   key: string;
-  color: number;
-  width: number;        // dimensione a schermo
-  height: number;       // il player deve saltare piu' in alto di questo valore
+  path: string;
+  sheet?: SheetDef;      // se manca e' un'immagine ferma
+  width: number;         // dimensione dello sprite a schermo
+  height: number;
+  // hitbox in px a schermo: larga hitW, alta hitH, spostata di hitDx rispetto al centro dello sprite
+  // e sollevata di hitDz rispetto alla sua base. Con `npm run dev` la vedi in rosso.
+  hitW: number;
+  hitH: number;
+  hitDx: number;
+  hitDz: number;
   minDifficulty: number; // 0..1: da quando (nella progressione) puo' comparire
+  weight: number;        // frequenza relativa
+  // nemico volante: quota di volo sopra il suolo, velocita' verso il player (px/s), ondeggiamento su e giu'
+  fly?: { z: number; speed: number; bobAmp: number; bobPeriod: number };
+}
+
+/** Personaggio giocabile. Le texture si chiamano king_<id>_run e king_<id>_dead. */
+export interface CharacterDef {
+  id: string;
+  name: string;
+  run: string;           // spritesheet di corsa (vedi KING_SHEET)
+  dead: string;          // immagine di sconfitta
+  secret: boolean;       // true = si sblocca raggiungendo l'obiettivo almeno una volta (serve un account)
 }
 
 // Tipi di "pezzi di livello" che il generatore sceglie a caso. Aggiungerne uno = scrivere una voce qui
@@ -32,19 +55,45 @@ export interface HazardCfg {
   minDifficulty: number;  // 0..1: da quando puo' comparire
 }
 
-// N tipi di oggetti da raccogliere (aggiungine quanti vuoi)
+// I tre doni, dal meno al piu' prezioso. Compaiono a caso sia a terra sia in aria.
 const pickups: PickupDef[] = [
-  { key: 'pickup_0', color: 0xffd400, points: 10, elevation: 0,   weight: 1,    shape: 'circle', width: 44, height: 44 },
-  { key: 'pickup_1', color: 0x4dc3ff, points: 25, elevation: 140, weight: 0.4,  shape: 'bird',   width: 54, height: 36 }, // in aria
-  { key: 'pickup_2', color: 0xff4de6, points: 50, elevation: 0,   weight: 0.15, shape: 'circle', width: 44, height: 44 },
+  { key: 'gift_mirra',   path: '/assets/gift_mirra.png',   points: 10, weight: 1,    width: 44, height: 40 },
+  { key: 'gift_incenso', path: '/assets/gift_incenso.png', points: 25, weight: 0.55, width: 40, height: 48 },
+  { key: 'gift_oro',     path: '/assets/gift_oro.png',     points: 50, weight: 0.24, width: 56, height: 32 },
 ];
 
-// N tipi di ostacoli (aggiungine quanti vuoi). Quelli alti arrivano piu' avanti nella partita.
+// I nemici. Quelli alti e la gallina arrivano piu' avanti nella partita.
 const obstacles: ObstacleDef[] = [
-  { key: 'obstacle_0', color: 0xd93333, width: 65, height: 58,  minDifficulty: 0 },
-  { key: 'obstacle_1', color: 0xe68c1a, width: 72, height: 86,  minDifficulty: 0.06 },
-  { key: 'obstacle_2', color: 0x8c33b3, width: 50, height: 108, minDifficulty: 0.15 },
+  { key: 'enemy_sheep', path: '/assets/enemy_sheep.png', sheet: { frameWidth: 94, frameHeight: 74, frames: 9, fps: 8 },
+    width: 64, height: 50, hitW: 50, hitH: 40, hitDx: 0, hitDz: 0, minDifficulty: 0, weight: 1 },
+  { key: 'enemy_shepherd', path: '/assets/enemy_shepherd.png', sheet: { frameWidth: 134, frameHeight: 80, frames: 4, fps: 3 },
+    width: 97, height: 58, hitW: 78, hitH: 42, hitDx: 0, hitDz: 0, minDifficulty: 0, weight: 0.8 },
+  { key: 'enemy_cactus', path: '/assets/enemy_cactus.png',
+    width: 81, height: 100, hitW: 46, hitH: 88, hitDx: -2, hitDz: 0, minDifficulty: 0.06, weight: 1 },
+  { key: 'enemy_roman', path: '/assets/enemy_roman.png', sheet: { frameWidth: 116, frameHeight: 150, frames: 8, fps: 8 },
+    width: 84, height: 108, hitW: 40, hitH: 98, hitDx: 12, hitDz: 0, minDifficulty: 0.15, weight: 0.8 },
+  // la gallina vola piano verso il player ondeggiando: va saltata come gli altri, ma il tempismo cambia
+  { key: 'enemy_chicken', path: '/assets/enemy_chicken.png', sheet: { frameWidth: 79, frameHeight: 66, frames: 4, fps: 10 },
+    width: 62, height: 52, hitW: 44, hitH: 32, hitDx: 0, hitDz: 9, minDifficulty: 0.2, weight: 0.6,
+    fly: { z: 46, speed: 90, bobAmp: 9, bobPeriod: 1.3 } },
 ];
+
+// I Re Magi. L'ultimo e' segreto.
+export const CHARACTERS: CharacterDef[] = [
+  { id: 'melchiorre',  name: 'Melchiorre',  run: '/assets/king_red_run.png',   dead: '/assets/king_red_dead.png',   secret: false },
+  { id: 'baldassarre', name: 'Baldassarre', run: '/assets/king_green_run.png', dead: '/assets/king_green_dead.png', secret: false },
+  { id: 'gaspare',     name: 'Gaspare',     run: '/assets/king_blue_run.png',  dead: '/assets/king_blue_dead.png',  secret: false },
+  { id: 'kevin',       name: 'Kevin',       run: '/assets/king_kevin_run.png', dead: '/assets/king_kevin_dead.png', secret: true },
+];
+
+// Spritesheet di corsa dei Re: uguale per tutti (frame in fila, piedi sul bordo basso della cella).
+export const KING_SHEET = {
+  frameWidth: 208,
+  frameHeight: 200,
+  frames: 6,          // ciclo di galoppo
+  jumpFrame: 3,       // frame mostrato in aria (zampe distese)
+  fps: 10,
+};
 
 const hazards: Record<HazardId, HazardCfg> = {
   obstacles: { weight: 3,   minDifficulty: 0 },     // tratto piano con ostacoli e oggetti
@@ -98,7 +147,8 @@ export const CONFIG = {
     pickupChance: { start: 0.5, end: 0.35 },      // probabilita' di oggetti per slot
     // ostacoli doppi (due attaccati, da superare con un solo salto): compaiono da `from` in poi
     // e la probabilita' sale fino a `chance` al 100% di difficolta'
-    doubleObstacle: { from: 0.3, chance: 0.6, gap: 95, maxHeight: 86 },
+    // (solo nemici bassi: hitbox non piu' alta di maxClear; spacing = px di aria tra i due sprite)
+    doubleObstacle: { from: 0.3, chance: 0.6, maxClear: 60, spacing: 8 },
     // probabilita' di un ostacolo a terra sotto una piattaforma sospesa
     underPlatformChance: { start: 0.5, end: 0.9 },
     // larghezza delle buche espressa come "secondi di volo" necessari per scavalcarle: [min, max]
@@ -114,6 +164,7 @@ export const CONFIG = {
     groundMinTop: 0,         // quota minima/massima del terreno
     groundMaxTop: 200,
     platformThickness: 22,
+    pickupAirElevation: 140, // quota dei doni "in aria" sopra la superficie: si prendono solo saltando
     // quota delle piattaforme sospese sopra il suolo: il lato inferiore (quota - spessore) deve restare
     // sopra la testa del personaggio (playerSize), il lato superiore sotto l'altezza massima del salto
     platformHeight: { min: 145, max: 175 },
@@ -145,7 +196,6 @@ export const CONFIG = {
       { x0: -40, x1: 44, z0: 0,  z1: 72 },    // cammello (corpo, zampe, testa)
       { x0: -25, x1: 6,  z0: 72, z1: 110 },   // cavaliere
     ],
-    obstacleScale: 0.85,       // hitbox ostacoli = 85% dello sprite
     pickupScale: 1,            // hitbox raccoglibili = 100% dello sprite
   },
 
@@ -169,25 +219,15 @@ export const DEBUG = {
   stats: true,          // testo con tempo, velocita', difficolta'
 };
 
-// Spritesheet di corsa del player: frame tutti uguali, in fila, piedi sul bordo basso della cella.
-// Se il file manca si torna da soli al placeholder (o ai frame singoli player_run_N qui sotto).
-export const PLAYER_SHEET = {
-  key: 'player_run',
-  path: '/assets/player_run.png',
-  frameWidth: 208,
-  frameHeight: 200,
-  frames: 6,          // ciclo di galoppo
-  jumpFrame: 3,       // frame mostrato in aria (zampe distese)
+// Altre immagini caricate all'avvio. Chiave (nome texture) -> percorso (i file stanno in /public).
+export const ASSET_FILES: Record<string, string> = {
+  logo: '/assets/logo.png',              // titolo nella schermata iniziale (e sulla cartolina da condividere)
+  comet: '/assets/comet.png',            // stella cometa (disegnata verso sinistra: nel gioco viene specchiata)
+  ground_top: '/assets/ground_top.png',      // terreno: striscia su cui si corre (si ripete in orizzontale)
+  ground_fill: '/assets/ground_fill.png',    // terreno: riempimento (si ripete in tutte le direzioni)
+  ground_left: '/assets/ground_left.png',    // terreno: fianco sinistro (pareti di buche e gradini)
+  ground_right: '/assets/ground_right.png',  // terreno: fianco destro
 };
 
-// Sprite veri (opzionali). Chiave -> percorso (i file stanno in /public).
-// Cio' che lasci fuori usa il placeholder.
-// Esempio: 'player_run_0': '/assets/player_run_0.png'
-// I frame di corsa si chiamano player_run_0, player_run_1, ... (ne carica quanti ne trova).
-export const ASSET_FILES: Record<string, string> = {
-  // 'player_run_0': '/assets/player_run_0.png',
-  // 'player_dead':  '/assets/player_dead.png',
-  // 'pickup_0':     '/assets/coin.png',
-  // 'obstacle_0':   '/assets/rock.png',
-  // 'win':          '/assets/win.png',
-};
+// Immagine premio che finisce nella cartolina quando si raggiunge l'obiettivo (qualunque proporzione).
+export const PRIZE_IMAGE = '/assets/presepe.png';

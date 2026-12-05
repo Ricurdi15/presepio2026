@@ -3,6 +3,26 @@ import Phaser from 'phaser';
 // Carattere dell'interfaccia (i file del font sono importati in main.ts)
 export const UI_FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 
+// Colore dei tasti: il rosso del logo
+export const BTN_COLOR = 0xa81c24;
+export const BTN_COLOR_HOVER = 0xc8262f;
+export const BTN_COLOR_CSS = '#a81c24';
+
+/** Lo stesso carattere, scritto per stare dentro un attributo style="..." dell'HTML. */
+export const UI_FONT_CSS = UI_FONT.replace(/"/g, "'");
+
+/** Riga dei crediti in fondo alla schermata. */
+export function addCredits(scene: Phaser.Scene): Phaser.GameObjects.Text {
+  return scene.add
+    .text(
+      scene.scale.width / 2,
+      scene.scale.height - 10,
+      'Sviluppato da Riccardo Tiberia   ·   Disegni di Tiziano Tiberia',
+      { fontFamily: UI_FONT, fontSize: '18px', fontStyle: '600', color: '#8f96b3' },
+    )
+    .setOrigin(0.5, 1);
+}
+
 export function textStyle(
   size: number,
   color = '#ffffff',
@@ -22,10 +42,10 @@ export function makeButton(
   label: string,
   onClick: () => void,
 ): Phaser.GameObjects.Rectangle {
-  const bg = scene.add.rectangle(x, y, w, h, 0x3399e6).setInteractive({ useHandCursor: true });
-  scene.add.text(x, y, label, textStyle(34)).setOrigin(0.5);
-  bg.on('pointerover', () => bg.setFillStyle(0x52adf2));
-  bg.on('pointerout', () => bg.setFillStyle(0x3399e6));
+  const bg = scene.add.rectangle(x, y, w, h, BTN_COLOR).setRounded(8).setInteractive({ useHandCursor: true });
+  scene.add.text(x, y, label, textStyle(34, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
+  bg.on('pointerover', () => bg.setFillStyle(BTN_COLOR_HOVER));
+  bg.on('pointerout', () => bg.setFillStyle(BTN_COLOR));
   bg.on('pointerdown', onClick);
   return bg;
 }

@@ -60,8 +60,9 @@ export async function login(username: string, password: string): Promise<Session
   return s;
 }
 
-export async function fetchLeaderboard(): Promise<ScoreRow[]> {
-  const r = await call<{ rows: ScoreRow[] }>('/api/leaderboard');
+/** I primi 10, oppure (all = true) la classifica completa. */
+export async function fetchLeaderboard(all = false): Promise<ScoreRow[]> {
+  const r = await call<{ rows: ScoreRow[] }>(all ? '/api/leaderboard?all=1' : '/api/leaderboard');
   return r.rows;
 }
 

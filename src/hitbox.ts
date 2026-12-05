@@ -18,12 +18,25 @@ export interface HitData {
   z: number;       // z della base della hitbox
   hitW: number;
   hitH: number;
+  hitDx?: number;  // spostamento orizzontale della hitbox rispetto a wx
+  hitDz?: number;  // sollevamento della hitbox rispetto a z
+}
+
+/** Movimento di un nemico volante. */
+export interface FlyState {
+  speed: number;   // px/s verso il player
+  baseZ: number;   // quota attorno a cui ondeggia
+  amp: number;
+  period: number;
+  phase: number;
+  t: number;
 }
 
 export interface WorldObj extends HitData {
-  s: Phaser.GameObjects.Image;
+  s: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
   kind: 'pickup' | 'obstacle';
-  air: boolean;    // solo per i gizmo (uccellini)
+  air: boolean;    // solo per i gizmo (doni sospesi)
+  fly?: FlyState;
   points: number;
   done: boolean;
 }
@@ -38,7 +51,9 @@ export function overlapsAny(boxes: Box[], b: Box): boolean {
 }
 
 export function objectBox(o: HitData): Box {
-  return { x0: o.wx - o.hitW / 2, x1: o.wx + o.hitW / 2, z0: o.z, z1: o.z + o.hitH };
+  const cx = o.wx + (o.hitDx ?? 0);
+  const z0 = o.z + (o.hitDz ?? 0);
+  return { x0: cx - o.hitW / 2, x1: cx + o.hitW / 2, z0, z1: z0 + o.hitH };
 }
 
 export function overlaps(a: Box, b: Box): boolean {

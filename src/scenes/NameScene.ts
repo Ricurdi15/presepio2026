@@ -2,13 +2,13 @@ import Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { ApiError, login, register } from '../api';
 import { clearSession, getSession } from '../session';
-import { UI_FONT, makeButton, textStyle } from '../ui';
+import { addBackdrop } from '../backdrop';
+import { BTN_COLOR_CSS, UI_FONT_CSS as FONT_CSS, addCredits, makeButton, textStyle } from '../ui';
 
-const FONT_CSS = UI_FONT.replace(/"/g, "'");   // va dentro attributi style="..."
 const FIELD =
-  `width:100%;box-sizing:border-box;font:600 28px ${FONT_CSS};padding:10px 14px;border:none;border-radius:6px;outline:none;text-align:center;`;
+  `width:100%;box-sizing:border-box;font:600 28px ${FONT_CSS};padding:10px 14px;border:none;border-radius:8px;outline:none;text-align:center;background:rgba(255,255,255,0.94);color:#14172a;`;
 const BTN =
-  `flex:1;font:700 26px ${FONT_CSS};padding:12px;border:none;border-radius:6px;background:#3399e6;color:#fff;cursor:pointer;`;
+  `flex:1;font:700 26px ${FONT_CSS};padding:12px;border:none;border-radius:8px;background:${BTN_COLOR_CSS};color:#fff;cursor:pointer;`;
 
 // Schermata iniziale: accesso / registrazione / ospite (o "Ciao, nome" se sei gia' dentro).
 export class NameScene extends Phaser.Scene {
@@ -18,8 +18,14 @@ export class NameScene extends Phaser.Scene {
 
   create(): void {
     const W = CONFIG.width;
-    this.cameras.main.setBackgroundColor('#0d1426');
-    this.add.text(W / 2, 90, 'PRESEPIO 2026', textStyle(72, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
+    addBackdrop(this);
+    if (this.textures.exists('logo')) {
+      const logo = this.add.image(W / 2, 140, 'logo');
+      logo.setScale(250 / logo.height);
+    } else {
+      this.add.text(W / 2, 90, 'PRESEPIO 2026', textStyle(72, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
+    }
+    addCredits(this);
 
     const session = getSession();
     if (session) this.showLoggedIn(session.username, session.best);
@@ -28,21 +34,21 @@ export class NameScene extends Phaser.Scene {
     this.add
       .text(
         W / 2,
-        665,
-        'PC: SPAZIO = salto (tieni premuto per saltare piu in alto)\n' +
-          'Telefono: tocca lo schermo = salto (tieni premuto per saltare piu in alto)',
-        textStyle(20, '#8a97b8'),
+        646,
+        'PC: SPAZIO = salto (tieni premuto per saltare più in alto)\n' +
+          'Telefono: tocca lo schermo = salto (tieni premuto per saltare più in alto)',
+        textStyle(19, '#a9b0c9'),
       )
       .setOrigin(0.5);
   }
 
   private showLoggedIn(username: string, best: number): void {
     const W = CONFIG.width;
-    this.add.text(W / 2, 240, `Ciao, ${username}!`, textStyle(48, '#ffd54a')).setOrigin(0.5);
-    if (best > 0) this.add.text(W / 2, 300, `Record personale: ${best}`, textStyle(28, '#b8c4e0')).setOrigin(0.5);
-    makeButton(this, W / 2, 400, 300, 84, 'START', () => this.scene.start('Game', { name: username }));
+    this.add.text(W / 2, 330, `Ciao, ${username}!`, textStyle(48, '#ffd54a')).setOrigin(0.5);
+    if (best > 0) this.add.text(W / 2, 384, `Record personale: ${best}`, textStyle(28, '#c9d0e6')).setOrigin(0.5);
+    makeButton(this, W / 2, 470, 300, 84, 'START', () => this.scene.start('Select', { name: username }));
     const out = this.add
-      .text(W / 2, 500, 'Esci / cambia utente', textStyle(26, '#8a97b8'))
+      .text(W / 2, 554, 'Esci / cambia utente', textStyle(24, '#a9b0c9'))
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
     out.on('pointerdown', () => {
@@ -53,7 +59,7 @@ export class NameScene extends Phaser.Scene {
 
   private showForm(): void {
     const W = CONFIG.width;
-    const dom = this.add.dom(W / 2, 385).createFromHTML(
+    const dom = this.add.dom(W / 2, 440).createFromHTML(
       `<div style="width:440px;display:flex;flex-direction:column;gap:12px;">
          <input name="u" type="text" maxlength="16" placeholder="Nome utente" autocomplete="username" style="${FIELD}">
          <input name="p" type="password" maxlength="72" placeholder="Password" autocomplete="current-password" style="${FIELD}">
@@ -61,7 +67,7 @@ export class NameScene extends Phaser.Scene {
            <button name="login" style="${BTN}">ACCEDI</button>
            <button name="register" style="${BTN}">REGISTRATI</button>
          </div>
-         <button name="guest" style="${BTN}background:#46506b;font-size:22px;">Gioca come ospite (non va in classifica)</button>
+         <button name="guest" style="${BTN}background:rgba(255,255,255,0.13);font-size:22px;font-weight:600;">Gioca come ospite (non va in classifica)</button>
          <div name="msg" style="min-height:26px;color:#ff8a8a;text-align:center;font:600 20px ${FONT_CSS};"></div>
        </div>`,
     );
@@ -75,7 +81,7 @@ export class NameScene extends Phaser.Scene {
     const bGuest = q<HTMLButtonElement>('guest');
     const setBusy = (b: boolean): void => [bLogin, bReg, bGuest].forEach((x) => (x.disabled = b));
 
-    // dopo accesso/registrazione non si parte subito: la schermata si ricarica con "Ciao, nome" e il tasto START
+    // dopo accesso/registrazione la schermata si ricarica con "Ciao, nome" e il tasto START (che porta alla scelta del Re)
     const run = async (fn: () => Promise<unknown>): Promise<void> => {
       msg.textContent = '';
       setBusy(true);
@@ -83,7 +89,7 @@ export class NameScene extends Phaser.Scene {
         const s = (await fn()) as { username: string };
         // se il browser non salva la sessione (es. storage bloccato) si parte direttamente, altrimenti si resterebbe sul modulo
         if (getSession()) this.scene.restart();
-        else this.scene.start('Game', { name: s.username });
+        else this.scene.start('Select', { name: s.username });
       } catch (e) {
         msg.textContent = e instanceof ApiError ? e.message : 'Errore imprevisto';
         setBusy(false);
@@ -92,7 +98,7 @@ export class NameScene extends Phaser.Scene {
 
     bLogin.addEventListener('click', () => void run(() => login(user.value.trim(), pass.value)));
     bReg.addEventListener('click', () => void run(() => register(user.value.trim(), pass.value)));
-    bGuest.addEventListener('click', () => this.scene.start('Game', { name: user.value.trim().slice(0, 16) || 'Ospite' }));
+    bGuest.addEventListener('click', () => this.scene.start('Select', { name: user.value.trim().slice(0, 16) || 'Ospite' }));
     pass.addEventListener('keydown', (e: KeyboardEvent) => {
       if (e.key === 'Enter') bLogin.click();
     });

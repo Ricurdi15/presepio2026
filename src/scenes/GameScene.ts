@@ -1,15 +1,20 @@
 import Phaser from 'phaser';
-import { ASSET_FILES, CONFIG, PLAYER_SHEET } from '../config';
+import { CONFIG, KING_SHEET } from '../config';
+import { deadKey, getCharacter, loadSelected, runKey } from '../characters';
 import { DebugGizmos } from '../debug';
 import { objectBox, overlapsAny, playerBoxes } from '../hitbox';
 import type { WorldObj } from '../hitbox';
 import { reportGame } from '../api';
+import { getSession } from '../session';
 import { Level, paceAtTime } from '../level';
 import type { Pace, Spawn } from '../level';
 import { newPlayer, respawnAfterFall, stepPlayer } from '../physics';
 import type { PlayerState, StepResult } from '../physics';
 import { Hud } from '../hud';
 import { Sky } from '../sky';
+import { Terrain } from '../terrain';
+import { Water } from '../water';
+import { Scenery } from '../scenery';
 
 type GameState = 'playing' | 'dying' | 'over';
 type PlayerFrame = { key: string; frame?: number };
@@ -17,6 +22,8 @@ type Keys =Record<'space', Phaser.Input.Keyboard.Key>;
 
 export class GameScene extends Phaser.Scene {
   private playerName = 'Player';
+  private character = 'melchiorre';
+  private peek = 0;   // solo sviluppo: sposta l'inquadratura in avanti di tanti pixel
 
   private state: GameState = 'playing';
   private score = 0;
@@ -35,12 +42,12 @@ export class GameScene extends Phaser.Scene {
 
   private runFrames: PlayerFrame[] = [];
   private jumpFrame = 0;
-  private hasSheet = false;
   private curKey = '';
   private player!: Phaser.GameObjects.Image;
   private shadow!: Phaser.GameObjects.Image;
-  private hills!: Phaser.GameObjects.TileSprite;
-  private terrainG!: Phaser.GameObjects.Graphics;
+  private scenery!: Scenery;
+  private terrain!: Terrain;
+  private water!: Water;
   private hud!: Hud;
   private gizmos!: DebugGizmos;
 
@@ -52,10 +59,13 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
-  init(data: { name?: string; score?: number; t?: number }): void {
+  init(data: { name?: string; character?: string; score?: number; t?: number; peek?: number }): void {
     this.playerName = data.name ?? 'Player';
+    // in sviluppo si puo' forzare qualunque personaggio; altrimenti vale solo se e' sbloccato
+    this.character = import.meta.env.DEV && data.character ? data.character : getCharacter(data.character ?? loadSelected().id).id;
     this.startScore = import.meta.env.DEV ? (data.score ?? 0) : 0;   // solo per le prove in sviluppo
     this.startTime = import.meta.env.DEV ? (data.t ?? 0) : 0;
+    this.peek = import.meta.env.DEV ? (data.peek ?? 0) : 0;
   }
 
   create(): void {
@@ -64,8 +74,9 @@ export class GameScene extends Phaser.Scene {
     this.cometDone = false;
 
     // ---------- sfondo ----------
-    this.hills = this.add.tileSprite(C.width / 2, C.level.baselineY - 100, C.width, 200, 'hills').setDepth(-200);
-    this.terrainG = this.add.graphics().setDepth(-50);
+    this.scenery = new Scenery(this);
+    this.water = new Water(this);
+    this.terrain = new Terrain(this);
 
     // ---------- stato ----------
     this.state = 'playing';
@@ -82,16 +93,9 @@ export class GameScene extends Phaser.Scene {
     this.ensureLevel();
 
     // ---------- player ----------
-    // spritesheet se c'e', altrimenti i frame singoli player_run_N (veri o placeholder)
     this.runFrames = [];
-    this.hasSheet = this.textures.exists(PLAYER_SHEET.key);
-    if (this.hasSheet) {
-      for (let i = 0; i < PLAYER_SHEET.frames; i++) this.runFrames.push({ key: PLAYER_SHEET.key, frame: i });
-      this.jumpFrame = Math.min(PLAYER_SHEET.jumpFrame, this.runFrames.length - 1);
-    } else {
-      for (let i = 0; this.textures.exists(`player_run_${i}`); i++) this.runFrames.push({ key: `player_run_${i}` });
-      this.jumpFrame = Math.min(1, this.runFrames.length - 1);
-    }
+    for (let i = 0; i < KING_SHEET.frames; i++) this.runFrames.push({ key: runKey(this.character), frame: i });
+    this.jumpFrame = Math.min(KING_SHEET.jumpFrame, this.runFrames.length - 1);
     this.shadow = this.add.image(C.playerX, C.level.baselineY, 'shadow').setDepth(19);
     this.player = this.add.image(C.playerX, C.level.baselineY, this.runFrames[0].key, this.runFrames[0].frame).setOrigin(0.5, 1).setDepth(20);
     this.curKey = '';
@@ -144,11 +148,11 @@ export class GameScene extends Phaser.Scene {
     return Phaser.Math.Clamp((d - N.startAt) / (N.fullAt - N.startAt), 0, 1);
   }
 
-  /** Scurisce sprite e sfondo secondo la luce del momento (il terreno lo fa da se' in drawTerrain). */
+  /** Scurisce sprite e sfondo secondo la luce del momento (il terreno lo fa da se' a ogni disegno). */
   private applyAmbient(): void {
     const a = this.sky.ambient;
-    this.hills.setTint(a);
-    if (this.state !== 'dying') this.player.setTint(a);
+    this.scenery.setTint(a);
+    this.player.setTint(a);
     for (const o of this.objects) o.s.setTint(a);
   }
 
@@ -182,16 +186,26 @@ export class GameScene extends Phaser.Scene {
   }
 
   private addObject(sp: Spawn): void {
+    const amb = this.sky.ambient;
     if (sp.kind === 'obstacle' && sp.obstacle) {
       const t = sp.obstacle;
-      const k = CONFIG.hitbox.obstacleScale;
-      const s = this.add.image(0, 0, t.key).setOrigin(0.5, 1).setDisplaySize(t.width, t.height).setDepth(10).setTint(this.sky.ambient);
-      this.objects.push({ s, kind: 'obstacle', air: false, wx: sp.wx, z: sp.z, hitW: t.width * k, hitH: t.height * k, points: 0, done: false });
+      // i nemici animati partono da un frame a caso, cosi' due vicini non si muovono all'unisono
+      const s = t.sheet
+        ? this.add.sprite(0, 0, t.key).play({ key: t.key, startFrame: Phaser.Math.Between(0, t.sheet.frames - 1) })
+        : this.add.image(0, 0, t.key);
+      s.setOrigin(0.5, 1).setDisplaySize(t.width, t.height).setDepth(10).setTint(amb);
+      const fly = t.fly
+        ? { speed: t.fly.speed, baseZ: sp.z + t.fly.z, amp: t.fly.bobAmp, period: t.fly.bobPeriod, phase: Math.random() * Math.PI * 2, t: 0 }
+        : undefined;
+      this.objects.push({
+        s, kind: 'obstacle', air: false, wx: sp.wx, z: fly ? fly.baseZ : sp.z,
+        hitW: t.hitW, hitH: t.hitH, hitDx: t.hitDx, hitDz: t.hitDz, points: 0, done: false, fly,
+      });
     } else if (sp.kind === 'pickup' && sp.pickup) {
       const t = sp.pickup;
       const k = CONFIG.hitbox.pickupScale;
-      const s = this.add.image(0, 0, t.key).setOrigin(0.5, 1).setDisplaySize(t.width, t.height).setDepth(12).setTint(this.sky.ambient);
-      this.objects.push({ s, kind: 'pickup', air: t.elevation > 0, wx: sp.wx, z: sp.z, hitW: t.width * k, hitH: t.height * k, points: t.points, done: false });
+      const s = this.add.image(0, 0, t.key).setOrigin(0.5, 1).setDisplaySize(t.width, t.height).setDepth(12).setTint(amb);
+      this.objects.push({ s, kind: 'pickup', air: sp.air ?? false, wx: sp.wx, z: sp.z, hitW: t.width * k, hitH: t.height * k, points: t.points, done: false });
     }
   }
 
@@ -221,9 +235,9 @@ export class GameScene extends Phaser.Scene {
   private die(): void {
     this.state = 'dying';
     this.player.setVisible(true);
-    // con lo spritesheet non c'e' (ancora) un frame di morte: resta l'ultimo frame, ingrigito
-    if (this.hasSheet && !ASSET_FILES['player_dead']) this.player.setTint(this.sky.shade(0x777777));
-    else this.setPlayerTexture({ key: 'player_dead' });
+    // disegno di sconfitta del personaggio: stessa scala della corsa, zampe a terra (un po' sopra il bordo del file)
+    this.setPlayerTexture({ key: deadKey(this.character) });
+    this.player.setOrigin(0.5, 0.965);
     this.time.delayedCall(1200, () => this.finish());
   }
 
@@ -241,7 +255,9 @@ export class GameScene extends Phaser.Scene {
       console.error(e);
       return null;
     });
-    this.scene.start('GameOver', { name: this.playerName, score: this.score, win, report });
+    // player = nome da mettere sulla cartolina: solo chi ha un account, gli ospiti restano anonimi
+    const player = getSession()?.username ?? null;
+    this.scene.start('GameOver', { name: this.playerName, player, character: this.character, score: this.score, win, report });
   }
 
   private handlePhysics(res: StepResult): void {
@@ -263,11 +279,19 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private stepObjects(): void {
+  private stepObjects(dt: number): void {
     const C = CONFIG;
     const pBoxes = playerBoxes(this.pl.x, this.pl.z);
+    const screenRight = this.pl.x + C.width - C.playerX;
     for (let i = this.objects.length - 1; i >= 0; i--) {
       const o = this.objects[i];
+      // nemici volanti: da quando entrano nello schermo vengono incontro al player ondeggiando
+      if (o.fly && o.wx < screenRight + 60) {
+        const f = o.fly;
+        f.t += dt;
+        o.wx -= f.speed * dt;
+        o.z = f.baseZ + f.amp * Math.sin((f.t / f.period) * Math.PI * 2 + f.phase);
+      }
       if (!o.done && overlapsAny(pBoxes, objectBox(o))) {
         if (o.kind === 'pickup') {
           this.score += o.points;
@@ -308,7 +332,7 @@ export class GameScene extends Phaser.Scene {
       this.speed = paceAtTime(this.elapsed).speed;
 
       this.handlePhysics(stepPlayer(this.pl, this.level, this.speed, dt, pressed, held));
-      if (this.state === 'playing') this.stepObjects();
+      if (this.state === 'playing') this.stepObjects(dt);
       if (this.state === 'playing') {
         this.ensureLevel();
         this.level.prune(this.pl.x - CONFIG.playerX - 300);
@@ -323,16 +347,17 @@ export class GameScene extends Phaser.Scene {
   private render(dt: number): void {
     const C = CONFIG;
     const L = C.level;
-    const off = C.playerX - this.pl.x;   // schermo = mondo + off
+    const off = C.playerX - this.pl.x - this.peek;   // schermo = mondo + off
 
     if (this.sky.set(this.nightAmount())) this.applyAmbient();
 
-    this.hills.tilePositionX = this.pl.x * 0.25;
-    this.drawTerrain(off);
+    this.scenery.update(this.pl.x + this.peek);
+    this.water.update(dt, this.pl.x + this.peek, this.sky.ambient);
+    this.terrain.draw(this.level, off, this.sky.ambient, (c) => this.sky.shade(c));
 
     for (const o of this.objects) o.s.setPosition(o.wx + off, L.baselineY - o.z);
 
-    this.player.setPosition(C.playerX, L.baselineY - this.pl.z);
+    this.player.setPosition(C.playerX - this.peek, L.baselineY - this.pl.z);
 
     // ombra sulla superficie sotto i piedi
     const fw = L.feetHalfWidth;
@@ -365,52 +390,5 @@ export class GameScene extends Phaser.Scene {
         `t=${this.elapsed.toFixed(0)}s  vel=${this.speed.toFixed(0)}px/s  ` +
         `diff=${(paceAtTime(this.elapsed).d * 100).toFixed(0)}%  oggetti=${this.objects.length}`,
     });
-  }
-
-  /** Disegna terreno e piattaforme (placeholder a rettangoli, con una texture a quadretti che scorre). */
-  private drawTerrain(off: number): void {
-    const C = CONFIG;
-    const L = C.level;
-    const g = this.terrainG;
-    const sh = (c: number): number => this.sky.shade(c);   // colori scuriti dalla luce del momento
-    g.clear();
-
-    for (const s of this.level.ground) {
-      const sx0 = Math.max(-10, s.x0 + off);
-      const sx1 = Math.min(C.width + 10, s.x1 + off);
-      if (sx1 <= sx0) continue;
-      const top = L.baselineY - s.top;
-
-      g.fillStyle(sh(0x7a5230));
-      g.fillRect(sx0, top, sx1 - sx0, C.height - top);
-
-      // quadretti scuri agganciati al mondo: danno l'idea della velocita'
-      g.fillStyle(sh(0x6b4527));
-      for (let wx = Math.floor((sx0 - off) / 80) * 80; wx < sx1 - off; wx += 80) {
-        for (let row = 0; top + 40 + row * 44 < C.height; row++) {
-          const h = (Math.floor(wx / 80) * 7 + row * 13) % 3;
-          const x = wx + off + 12;
-          if (h === 0 && x >= sx0 && x + 22 <= sx1) g.fillRect(x, top + 40 + row * 44, 22, 12);
-        }
-      }
-
-      g.fillStyle(sh(0x4caf50));
-      g.fillRect(sx0, top, sx1 - sx0, 14);
-      g.fillStyle(sh(0x388e3c));
-      g.fillRect(sx0, top + 14, sx1 - sx0, 4);
-    }
-
-    for (const p of this.level.platforms) {
-      const sx0 = p.x0 + off;
-      const sx1 = p.x1 + off;
-      if (sx1 < -10 || sx0 > C.width + 10) continue;
-      const top = L.baselineY - p.top;
-      g.fillStyle(sh(0xa9743f));
-      g.fillRect(sx0, top, sx1 - sx0, L.platformThickness);
-      g.fillStyle(sh(0xc99560));
-      g.fillRect(sx0, top, sx1 - sx0, 5);
-      g.fillStyle(sh(0x7d532b));
-      g.fillRect(sx0, top + L.platformThickness - 4, sx1 - sx0, 4);
-    }
   }
 }
