@@ -4,7 +4,7 @@ import type { GameReport } from '../api';
 import { addBackdrop } from '../backdrop';
 import { leaderboard } from '../leaderboard';
 import { getSession } from '../session';
-import { BTN_COLOR_CSS, UI_FONT_CSS, addCredits, makeButton, textStyle } from '../ui';
+import { BTN_COLOR_CSS, UI_FONT_CSS, addCredits, makeButton, roundBox, textStyle } from '../ui';
 import { CARD_H, CARD_W, buildShareCard, canvasToBlob, downloadBlob, shareableFile } from '../shareCard';
 
 const CARD_TEX = 'share_card';
@@ -41,7 +41,8 @@ export class GameOverScene extends Phaser.Scene {
 
     // Con l'obiettivo raggiunto la cartolina occupa tutta la colonna sinistra e il resto va a destra;
     // altrimenti a sinistra c'e' l'esito e a destra la classifica.
-    const RX = 900;                               // centro della colonna destra
+    const RX = CONFIG.width / 2 + 260;            // centro della colonna destra
+    const LX = CONFIG.width / 2 - 320;            // centro della colonna sinistra
     const top = win ? 196 : 60;                   // y del titolo "CLASSIFICA"
     const rowH = win ? 33 : 40;
     const rowSize = win ? 25 : 28;
@@ -56,8 +57,8 @@ export class GameOverScene extends Phaser.Scene {
       noteY = 138;
       void this.showCard(alive);
     } else {
-      this.add.text(320, 270, 'HAI PERSO', textStyle(76, '#ff6b6b', { fontStyle: 'bold' })).setOrigin(0.5);
-      infoX = 320;
+      this.add.text(LX, 270, 'HAI PERSO', textStyle(76, '#ff6b6b', { fontStyle: 'bold' })).setOrigin(0.5);
+      infoX = LX;
       scoreY = 356;
       noteY = 404;
     }
@@ -92,15 +93,12 @@ export class GameOverScene extends Phaser.Scene {
     // ----- classifica -----
     this.add.text(RX - 220, top, 'CLASSIFICA', textStyle(win ? 34 : 44, '#ffffff', { fontStyle: 'bold' })).setOrigin(0, 0.5);
     // tasto per aprire la classifica completa
-    const allBtn = this.add
-      .rectangle(RX + 220 - 82, top, 164, 36, 0xffffff, 0.08)
-      .setRounded(18)
-      .setStrokeStyle(2, 0xffffff, 0.45)
-      .setInteractive({ useHandCursor: true });
-    this.add.text(allBtn.x, top, 'VEDI TUTTA', textStyle(20, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
-    allBtn.on('pointerover', () => allBtn.setFillStyle(0xffffff, 0.2));
-    allBtn.on('pointerout', () => allBtn.setFillStyle(0xffffff, 0.08));
-    allBtn.on('pointerup', () => this.openBoard());
+    const allBtn = roundBox(this, RX + 220 - 82, top, 164, 36, 18);
+    allBtn.paint(0x1c2140, 0x8a90a8, 2);
+    this.add.text(RX + 220 - 82, top, 'VEDI TUTTA', textStyle(20, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
+    allBtn.zone.on('pointerover', () => allBtn.paint(0x2e3560, 0x8a90a8, 2));
+    allBtn.zone.on('pointerout', () => allBtn.paint(0x1c2140, 0x8a90a8, 2));
+    allBtn.zone.on('pointerup', () => this.openBoard());
     const loading = this.add.text(RX, top + 140, 'Caricamento...', textStyle(24, '#9aa5c4')).setOrigin(0.5);
 
     // la classifica si carica dopo il salvataggio, cosi' contiene gia' l'eventuale nuovo record
@@ -161,7 +159,7 @@ export class GameOverScene extends Phaser.Scene {
     this.textures.addCanvas(CARD_TEX, canvas);
     const H = 560;
     const W = (H * CARD_W) / CARD_H;
-    const CX = 320;
+    const CX = CONFIG.width / 2 - 320;
     const CY = 296;
     // bordo chiaro sottile: stacca la cartolina dallo sfondo scuro
     this.add.rectangle(CX, CY, W + 6, H + 6, 0xffffff, 0.16);

@@ -41,11 +41,40 @@ export function makeButton(
   h: number,
   label: string,
   onClick: () => void,
-): Phaser.GameObjects.Rectangle {
-  const bg = scene.add.rectangle(x, y, w, h, BTN_COLOR).setRounded(8).setInteractive({ useHandCursor: true });
+): Phaser.GameObjects.Zone {
+  const box = roundBox(scene, x, y, w, h, 8);
+  box.paint(BTN_COLOR);
   scene.add.text(x, y, label, textStyle(34, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
-  bg.on('pointerover', () => bg.setFillStyle(BTN_COLOR_HOVER));
-  bg.on('pointerout', () => bg.setFillStyle(BTN_COLOR));
-  bg.on('pointerdown', onClick);
-  return bg;
+  box.zone.on('pointerover', () => box.paint(BTN_COLOR_HOVER));
+  box.zone.on('pointerout', () => box.paint(BTN_COLOR));
+  box.zone.on('pointerdown', onClick);
+  return box.zone;
+}
+
+export interface RoundBox {
+  zone: Phaser.GameObjects.Zone;   // area che riceve tocchi e clic
+  /** Ridisegna il riquadro: colore di fondo e, se serve, bordo (colore e spessore). */
+  paint(fill: number, border?: number, borderWidth?: number): void;
+}
+
+/**
+ * Riquadro con gli angoli arrotondati, centrato in (x, y). E' disegnato solo con riempimenti pieni (il bordo e'
+ * un riquadro piu' grande sotto a quello di fondo): i contorni tracciati e i rettangoli arrotondati di Phaser
+ * su alcuni telefoni vengono disegnati male (compaiono dei "raggi").
+ */
+export function roundBox(scene: Phaser.Scene, x: number, y: number, w: number, h: number, radius: number, hand = true): RoundBox {
+  const g = scene.add.graphics();
+  const zone = scene.add.zone(x, y, w, h).setInteractive({ useHandCursor: hand });
+  const paint = (fill: number, border?: number, bw = 2): void => {
+    g.clear();
+    const x0 = x - w / 2;
+    const y0 = y - h / 2;
+    if (border === undefined) {
+      g.fillStyle(fill).fillRoundedRect(x0, y0, w, h, radius);
+    } else {
+      g.fillStyle(border).fillRoundedRect(x0, y0, w, h, radius);
+      g.fillStyle(fill).fillRoundedRect(x0 + bw, y0 + bw, w - bw * 2, h - bw * 2, Math.max(1, radius - bw));
+    }
+  };
+  return { zone, paint };
 }

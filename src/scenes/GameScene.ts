@@ -152,7 +152,7 @@ export class GameScene extends Phaser.Scene {
   /** Scurisce sprite e sfondo secondo la luce del momento (il terreno lo fa da se' a ogni disegno). */
   private applyAmbient(): void {
     const a = this.sky.ambient;
-    this.scenery.setTint(a);
+    this.scenery.setTint(this.sky.backAmbient);
     this.player.setTint(a);
     for (const o of this.objects) o.s.setTint(a);
   }
@@ -359,7 +359,7 @@ export class GameScene extends Phaser.Scene {
     if (this.sky.set(this.nightAmount())) this.applyAmbient();
 
     this.scenery.update(this.pl.x + this.peek);
-    this.water.update(dt, this.pl.x + this.peek, this.sky.ambient);
+    this.water.update(dt, this.pl.x + this.peek, this.sky.backAmbient);
     this.terrain.draw(this.level, off, this.sky.ambient, (c) => this.sky.shade(c));
 
     this.glowT += dt;

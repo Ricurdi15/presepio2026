@@ -19,6 +19,11 @@ const OVERLAP = 2;             // la trama entra di poco sotto il lato pieno del
 const GREEN = 0xa9b07e;
 const SAND = 0xd3c7a0;
 const OUTLINE = 0x5a483b;
+const TILE = 512;              // lato delle trame ripetute
+const TRIM = 2;                // righe scartate in cima alla striscia di superficie (vedi draw)
+
+/** Scorrimento di una trama riportato tra 0 e la sua larghezza (stesso disegno, numeri piccoli). */
+const wrap = (v: number): number => ((v % TILE) + TILE) % TILE;
 
 type Shade = (color: number) => number;
 
@@ -79,8 +84,8 @@ export class Terrain {
         if (to === null || to >= C.height || x > C.width || x + IN < 0) continue;
         const f = this.tile(this.fills, this.nFill++, 'ground_fill', -52);
         f.setPosition(x, to).setSize((IN - WALL_IN) / S, (C.height - to) / S).setTint(ambient);
-        f.tilePositionX = (x - off) / S;
-        f.tilePositionY = to / S;
+        f.tilePositionX = wrap((x - off) / S);
+        f.tilePositionY = wrap(to / S);
         const edge = x === s.x0 + off + WALL_IN ? x : x + IN - WALL_IN;
         g.fillStyle(shade(OUTLINE)).fillRect(edge - 1.5, to, 3, TOP_H - 8);
       }
@@ -88,15 +93,18 @@ export class Terrain {
       const worldLeft = sx0 - off;   // x del mondo al bordo sinistro visibile: aggancia la trama al terreno
 
       const t = this.tile(this.tops, this.nTop++, 'ground_top', -51);
-      t.setPosition(sx0, top).setSize((sx1 - sx0) / S, TOP_H / S).setTint(ambient);
-      t.tilePositionX = worldLeft / S;
+      // La striscia parte dalla terza riga del disegno (le prime sono tutte dello stesso verde): cosi' sul bordo
+      // superiore non "rientra" l'ultima riga del file, che su alcuni telefoni lo faceva apparire tagliato.
+      t.setPosition(sx0, top).setSize((sx1 - sx0) / S, TOP_H / S - TRIM * 2).setTint(ambient);
+      t.tilePositionX = wrap(worldLeft / S);
+      t.tilePositionY = TRIM;
 
-      const fillTop = top + TOP_H;
+      const fillTop = top + TOP_H - 6;   // il riempimento parte un po' sotto la striscia: nessuna fessura
       if (fillTop < C.height) {
         const f = this.tile(this.fills, this.nFill++, 'ground_fill', -52);
         f.setPosition(sx0, fillTop).setSize((sx1 - sx0) / S, (C.height - fillTop) / S).setTint(ambient);
-        f.tilePositionX = worldLeft / S;
-        f.tilePositionY = fillTop / S;   // agganciata allo schermo in verticale: tratti vicini combaciano
+        f.tilePositionX = wrap(worldLeft / S);
+        f.tilePositionY = wrap(fillTop / S);   // agganciata allo schermo in verticale: tratti vicini combaciano
       }
     }
 

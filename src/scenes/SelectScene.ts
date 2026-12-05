@@ -4,18 +4,22 @@ import type { CharacterDef } from '../config';
 import { addBackdrop } from '../backdrop';
 import { isUnlocked, loadSelected, runKey, saveSelected } from '../characters';
 import { getSession } from '../session';
-import { addCredits, makeButton, textStyle } from '../ui';
+import { addCredits, makeButton, roundBox, textStyle } from '../ui';
+import type { RoundBox } from '../ui';
 
 const CARD_W = 250;
 const CARD_H = 300;
 const GAP = 34;
 const CARD_Y = 330;
 const GOLD = 0xffc94a;
+const CARD_FILL = 0x10142c;
+const CARD_FILL_ON = 0x1a2046;
+const CARD_BORDER = 0x2e3350;
 
 interface Card {
   def: CharacterDef;
   unlocked: boolean;
-  frame: Phaser.GameObjects.Rectangle;
+  frame: RoundBox;
   sprite: Phaser.GameObjects.Sprite;
 }
 
@@ -61,11 +65,8 @@ export class SelectScene extends Phaser.Scene {
 
   private makeCard(def: CharacterDef, x: number, i: number): Card {
     const unlocked = isUnlocked(def);
-    const frame = this.add
-      .rectangle(x, CARD_Y, CARD_W, CARD_H, 0x0b0f24, 0.62)
-      .setRounded(14)
-      .setStrokeStyle(2, 0xffffff, 0.14)
-      .setInteractive({ useHandCursor: unlocked });
+    const frame = roundBox(this, x, CARD_Y, CARD_W, CARD_H, 14, unlocked);
+    frame.paint(CARD_FILL, CARD_BORDER, 2);
 
     const sprite = this.add.sprite(x, CARD_Y + 52, runKey(def.id)).setOrigin(0.5, 1);
     sprite.setScale(170 / sprite.height);
@@ -73,7 +74,7 @@ export class SelectScene extends Phaser.Scene {
     if (unlocked) {
       this.add.text(x, CARD_Y + 98, def.name.toUpperCase(), textStyle(32, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
       // un tocco sceglie; un secondo tocco sullo stesso personaggio fa partire
-      frame.on('pointerdown', () => (this.index === i ? this.start() : this.select(i)));
+      frame.zone.on('pointerdown', () => (this.index === i ? this.start() : this.select(i)));
     } else {
       sprite.setTint(0x000000).setAlpha(0.7);   // solo la sagoma
       this.add.text(x, CARD_Y - 30, '?', textStyle(96, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5).setAlpha(0.85);
@@ -101,8 +102,7 @@ export class SelectScene extends Phaser.Scene {
     this.index = i;
     this.cards.forEach((c, k) => {
       const on = k === i;
-      c.frame.setStrokeStyle(on ? 4 : 2, on ? GOLD : 0xffffff, on ? 1 : 0.14);
-      c.frame.setFillStyle(on ? 0x1a2046 : 0x0b0f24, on ? 0.82 : 0.62);
+      c.frame.paint(on ? CARD_FILL_ON : CARD_FILL, on ? GOLD : CARD_BORDER, on ? 4 : 2);
       if (!c.unlocked) return;
       // corre solo il personaggio scelto
       if (on) c.sprite.play(runKey(c.def.id), true);

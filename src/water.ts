@@ -87,8 +87,10 @@ export class Water {
   update(dt: number, worldX: number, ambient: number): void {
     this.t += dt;
     const t = this.t;
-    this.back.tilePositionX = worldX - t * 26;
-    this.front.tilePositionX = worldX + 190 + t * 44;
+    // riportato dentro la larghezza della trama: numeri piccoli, niente sgranature sui telefoni
+    const wrap = (v: number): number => ((v % TW) + TW) % TW;
+    this.back.tilePositionX = wrap(worldX - t * 26);
+    this.front.tilePositionX = wrap(worldX + 190 + t * 44);
     this.back.y = this.baseY + 3 * Math.sin(t * 1.7);
     this.front.y = this.baseY + 12 + 4 * Math.sin(t * 1.3 + 1.6);
     this.back.setTint(ambient);

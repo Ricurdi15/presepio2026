@@ -73,7 +73,7 @@ export class Scenery {
   }
 
   update(worldX: number): void {
-    for (const l of this.layers) l.sprite.tilePositionX = worldX * l.parallax;
+    for (const l of this.layers) l.sprite.tilePositionX = (worldX * l.parallax) % TW;
   }
 
   setTint(color: number): void {

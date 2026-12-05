@@ -9,16 +9,17 @@ interface Key {
   top: number;      // colore in alto
   mid: number;      // colore a meta' cielo
   low: number;      // colore all'orizzonte
-  ambient: number;  // tinta che moltiplica sprite e terreno
+  ambient: number;  // tinta del primo piano (personaggio, nemici, doni, terreno): resta chiara anche di notte
+  back: number;     // tinta dello sfondo (montagne, colline, acqua): piu' scura, cosi' il primo piano stacca
 }
 
 // Tappe della transizione (si interpolano tra loro). Per cambiare l'atmosfera basta toccare questi colori.
 const KEYS: Key[] = [
-  { n: 0,    top: 0x3f9be0, mid: 0x87ceeb, low: 0xd4eefa, ambient: 0xffffff },  // giorno
-  { n: 0.38, top: 0x4279bd, mid: 0xf0b98a, low: 0xffdca6, ambient: 0xffe6cc },  // ora dorata
-  { n: 0.62, top: 0x2b2f70, mid: 0xc65f78, low: 0xff9c5e, ambient: 0xdcae9e },  // tramonto
-  { n: 0.82, top: 0x111743, mid: 0x3b3068, low: 0x8b4c79, ambient: 0x9692c4 },  // crepuscolo
-  { n: 1,    top: 0x060a1c, mid: 0x0e1736, low: 0x1c2a52, ambient: 0x6e7ab0 },  // notte
+  { n: 0,    top: 0x3f9be0, mid: 0x87ceeb, low: 0xd4eefa, ambient: 0xffffff, back: 0xf2f2f2 },  // giorno
+  { n: 0.38, top: 0x4279bd, mid: 0xf0b98a, low: 0xffdca6, ambient: 0xfff0e0, back: 0xe8cdb4 },  // ora dorata
+  { n: 0.62, top: 0x2b2f70, mid: 0xc65f78, low: 0xff9c5e, ambient: 0xf2d2c4, back: 0xb88c80 },  // tramonto
+  { n: 0.82, top: 0x111743, mid: 0x3b3068, low: 0x8b4c79, ambient: 0xd0cdec, back: 0x6c689a },  // crepuscolo
+  { n: 1,    top: 0x060a1c, mid: 0x0e1736, low: 0x1c2a52, ambient: 0xc2c9ea, back: 0x4a5482 },  // notte
 ];
 
 const TEX = 'sky_gradient';
@@ -40,6 +41,7 @@ export class Sky {
   private stars: Phaser.GameObjects.Graphics[] = [];
   private lastN = -1;
   private amb = 0xffffff;
+  private ambBack = 0xffffff;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -77,6 +79,11 @@ export class Sky {
     return this.amb;
   }
 
+  /** Tinta, piu' scura, per gli elementi di sfondo. */
+  get backAmbient(): number {
+    return this.ambBack;
+  }
+
   /** Applica la luce ambiente a un colore (per cio' che e' disegnato a mano, come il terreno). */
   shade(color: number): number {
     const a = this.amb;
@@ -98,6 +105,7 @@ export class Sky {
       const b = KEYS[i + 1];
       const t = Phaser.Math.Clamp((n - a.n) / (b.n - a.n), 0, 1);
       this.amb = mix(a.ambient, b.ambient, t);
+      this.ambBack = mix(a.back, b.back, t);
 
       const ctx = this.tex.getContext();
       const grad = ctx.createLinearGradient(0, 0, 0, TEX_H);

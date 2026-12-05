@@ -1,5 +1,5 @@
 // Tutte le regole e i parametri del gioco in un unico posto.
-// Unita': pixel su un canvas logico 1280x720 (scalato automaticamente).
+// Unita': pixel su un canvas logico 1520x720 (scalato automaticamente).
 // Coordinate del mondo: x = orizzontale (cresce verso destra), z = altezza sopra la linea base (cresce verso l'alto).
 
 /** Foglio di animazione: frame tutti uguali, in fila. */
@@ -106,7 +106,7 @@ const hazards: Record<HazardId, HazardCfg> = {
 };
 
 export const CONFIG = {
-  width: 1280,
+  width: 1520,              // piu' largo del 16:9: riempie meglio lo schermo dei telefoni in orizzontale
   height: 720,
 
   // --- regole ---
@@ -181,7 +181,7 @@ export const CONFIG = {
   },
 
   // --- player ---
-  playerX: 250,              // posizione fissa sullo schermo (scorre il mondo)
+  playerX: 330,              // posizione fissa sullo schermo (scorre il mondo)
   playerSize: 116,           // altezza dello sprite a schermo (la larghezza segue le proporzioni del frame)
   shadowWidth: 104,          // larghezza dell'ombra sotto il player
   runAnimFps: 10,
