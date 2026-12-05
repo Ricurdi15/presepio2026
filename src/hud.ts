@@ -19,6 +19,10 @@ const HEART_GAP = 12;
 const SCORE_W = 272;
 const SCORE_H = 92;
 const PAD = 16;
+const SLOT = 44;              // casella di un dono
+const SLOT_GAP = 10;
+const SLOT_PAD = 10;
+const GIFTS_W = SLOT_PAD * 2 + SLOT * 3 + SLOT_GAP * 2;
 
 export class Hud {
   private scene: Phaser.Scene;
@@ -28,6 +32,8 @@ export class Hud {
   private goalText: Phaser.GameObjects.Text;
   private bar: Phaser.GameObjects.Graphics;
   private popTween: Phaser.Tweens.Tween | null = null;
+  private giftIcons: Phaser.GameObjects.Image[] = [];
+  private bonusBar: Phaser.GameObjects.Graphics;
   private lives = -1;
   private reached = false;
 
@@ -55,6 +61,20 @@ export class Hud {
       .setOrigin(1, 0.5)
       .setDepth(DEPTH + 1);
     this.bar = scene.add.graphics().setDepth(DEPTH + 1);
+
+    // ----- i tre doni: caselle al centro, vuote (sagoma scura) finche' non li raccogli -----
+    const gx = (W - GIFTS_W) / 2;
+    const plate = scene.add.graphics().setDepth(DEPTH);
+    plate.fillStyle(PLATE, PLATE_ALPHA).fillRoundedRect(gx, M, GIFTS_W, 52, 14);
+    CONFIG.gifts.forEach((gd, i) => {
+      const cx = gx + SLOT_PAD + SLOT / 2 + i * (SLOT + SLOT_GAP);
+      plate.fillStyle(0xffffff, 0.08).fillRoundedRect(cx - SLOT / 2, M + 4, SLOT, SLOT, 9);
+      const icon = scene.add.image(cx, M + 26, gd.key).setDepth(DEPTH + 1);
+      icon.setScale(Math.min(34 / icon.width, 34 / icon.height));
+      icon.setTint(0x000000).setAlpha(0.4);
+      this.giftIcons.push(icon);
+    });
+    this.bonusBar = scene.add.graphics().setDepth(DEPTH + 1);
 
     this.setLives(n);
     this.setScore(0, false);
@@ -106,6 +126,59 @@ export class Hud {
       this.scoreText.setScale(1.16);
       this.popTween = this.scene.tweens.add({ targets: this.scoreText, scale: 1, duration: 160, ease: 'Quad.easeOut' });
     }
+  }
+
+  /** Accende la casella del dono raccolto. */
+  setGift(i: number): void {
+    const icon = this.giftIcons[i];
+    if (!icon) return;
+    icon.clearTint().setAlpha(1);
+    const s = icon.scale;
+    icon.setScale(s * 1.7);
+    this.scene.tweens.add({ targets: icon, scale: s, duration: 320, ease: 'Back.easeOut' });
+  }
+
+  /** Dono mancato: la casella resta spenta, con una croce. */
+  setGiftMissed(i: number): void {
+    const icon = this.giftIcons[i];
+    if (!icon) return;
+    icon.setAlpha(0.18);
+    this.scene.add
+      .text(icon.x, icon.y, '✕', { fontFamily: 'Arial, sans-serif', fontSize: '26px', color: '#ff6b6b' })
+      .setOrigin(0.5)
+      .setDepth(DEPTH + 2);
+  }
+
+  /** Barra sotto le caselle con il tempo che resta al premio (frazione 0..1; 0 = nascosta). */
+  setBonus(frac: number): void {
+    const g = this.bonusBar;
+    g.clear();
+    if (frac <= 0) return;
+    const x = (CONFIG.width - GIFTS_W) / 2;
+    const y = M + 52 + 6;
+    g.fillStyle(PLATE, PLATE_ALPHA).fillRoundedRect(x, y, GIFTS_W, 7, 3.5);
+    g.fillStyle(GOLD, 1).fillRoundedRect(x, y, Math.max(7, GIFTS_W * frac), 7, 3.5);
+  }
+
+  /** Scritta dorata che sale e svanisce (nome del dono raccolto, premio dei tre doni). */
+  announce(x: number, y: number, text: string, size = 40, duration = 950): void {
+    const t = this.scene.add
+      .text(x, y, text, {
+        fontFamily: UI_FONT, fontSize: `${size}px`, fontStyle: '700', color: GOLD_CSS, stroke: '#14171f', strokeThickness: Math.round(size / 6),
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(DEPTH - 1)
+      .setScale(0.6);
+    this.scene.tweens.add({ targets: t, scale: 1, duration: 180, ease: 'Back.easeOut' });
+    this.scene.tweens.add({
+      targets: t,
+      y: y - 60,
+      alpha: 0,
+      delay: duration * 0.45,
+      duration: duration * 0.55,
+      ease: 'Quad.easeIn',
+      onComplete: () => t.destroy(),
+    });
   }
 
   /** "+N" che sale e svanisce nel punto in cui hai raccolto l'oggetto. */

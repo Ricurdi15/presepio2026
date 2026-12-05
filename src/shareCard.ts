@@ -1,10 +1,10 @@
-import { PRIZE_IMAGE, assetUrl } from './config';
+import { CONFIG, PRIZE_IMAGE, assetUrl } from './config';
 import { UI_FONT } from './ui';
 
 // Cartolina da salvare/condividere quando si raggiunge l'obiettivo: l'immagine premio dentro una cornice
 // con il punteggio e (solo per chi ha un account) il nome del giocatore.
 // E' un normale canvas 2D, indipendente da Phaser: 1080x1080 (quadrata, adatta ai social), con l'immagine
-// premio che occupa quasi tutta la larghezza.
+// premio che occupa quasi tutta la larghezza; in basso nome, punteggio e i tre doni raccolti.
 
 export const CARD_W = 1080;
 export const CARD_H = 1080;
@@ -15,6 +15,7 @@ const LOGO_PATH = '/assets/logo.png';
 export interface CardInfo {
   score: number;
   player: string | null;   // null = ospite: il nome non compare
+  gifts?: boolean[];       // quali dei tre doni (nell'ordine di CONFIG.gifts) sono stati raccolti
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -73,6 +74,7 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): str
 }
 
 export async function buildShareCard(info: CardInfo): Promise<HTMLCanvasElement> {
+  const giftImgs = await Promise.all(CONFIG.gifts.map((g) => loadImage(assetUrl(g.path))));
   const [logo, prize] = await Promise.all([
     loadImage(assetUrl(LOGO_PATH)),
     PRIZE_IMAGE ? loadImage(assetUrl(PRIZE_IMAGE)) : Promise.resolve(null),
@@ -138,31 +140,51 @@ export async function buildShareCard(info: CardInfo): Promise<HTMLCanvasElement>
   // ----- nome (solo se registrato) e punteggio -----
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  // punteggio e scritta "PUNTI" sulla stessa riga, centrati insieme
+  // In basso: a sinistra nome e punteggio, a destra i tre doni (accesi quelli portati al presepe).
+  const LEFT = 96;
+  const RIGHT = CARD_W - 96;
+  const BOX = 92;
+  const GAP = 14;
+  const giftsW = BOX * 3 + GAP * 2;
+
   const scoreRow = (baseline: number, size: number): void => {
     const score = String(info.score);
-    ctx.font = `700 ${size}px ${UI_FONT}`;
-    const sw = ctx.measureText(score).width;
-    ctx.font = `600 34px ${UI_FONT}`;
-    const lw = ctx.measureText('PUNTI').width;
-    const gap = 18;
-    const x0 = (CARD_W - (sw + gap + lw)) / 2;
     ctx.textAlign = 'left';
     ctx.fillStyle = GOLD;
     ctx.font = `700 ${size}px ${UI_FONT}`;
-    ctx.fillText(score, x0, baseline);
+    ctx.fillText(score, LEFT, baseline);
+    const sw = ctx.measureText(score).width;
     ctx.fillStyle = '#aab2c5';
     ctx.font = `600 34px ${UI_FONT}`;
-    ctx.fillText('PUNTI', x0 + sw + gap, baseline);
+    ctx.fillText('PUNTI', LEFT + sw + 18, baseline);
   };
   if (info.player) {
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 56px ${UI_FONT}`;
-    ctx.fillText(fitText(ctx, info.player, 800), CARD_W / 2, 920);
-    scoreRow(1002, 84);
+    ctx.fillText(fitText(ctx, info.player, RIGHT - giftsW - 40 - LEFT), LEFT, 922);
+    scoreRow(1004, 84);
   } else {
     scoreRow(982, 116);
   }
+
+  const cy = 940;
+  giftImgs.forEach((img, k) => {
+    const x = RIGHT - giftsW + k * (BOX + GAP);
+    const got = info.gifts?.[k] === true;
+    ctx.fillStyle = got ? 'rgba(227,187,94,0.16)' : 'rgba(255,255,255,0.05)';
+    ctx.strokeStyle = got ? GOLD : 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = got ? 3 : 2;
+    ctx.beginPath();
+    ctx.roundRect(x, cy - BOX / 2, BOX, BOX, 14);
+    ctx.fill();
+    ctx.stroke();
+    if (!img) return;
+    const s = Math.min(68 / img.width, 68 / img.height);
+    ctx.globalAlpha = got ? 1 : 0.16;   // i doni non raccolti restano appena accennati
+    ctx.drawImage(img, x + (BOX - img.width * s) / 2, cy - (img.height * s) / 2, img.width * s, img.height * s);
+    ctx.globalAlpha = 1;
+  });
 
   return canvas;
 }

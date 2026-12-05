@@ -24,7 +24,16 @@ export class GameScene extends Phaser.Scene {
   private playerName = 'Player';
   private character = 'melchiorre';
   private glowT = 0;
-  private peek = 0;   // solo sviluppo: sposta l'inquadratura in avanti di tanti pixel
+  private gifts: boolean[] = [];     // quali dei tre doni sono gia' stati raccolti
+  private giftNext = 0;              // da quale dono ripartire per scegliere il prossimo da far comparire
+  private giftShown: boolean[] = []; // quali doni sono gia' comparsi (ognuno compare una volta sola)
+  private boost = 0;                 // secondi che restano al premio dei tre doni (velocita' + invulnerabilita')
+  private aura!: Phaser.GameObjects.Image;
+  private streakG!: Phaser.GameObjects.Graphics;
+  private streaks: { x: number; y: number; len: number; life: number }[] = [];
+  private streakAcc = 0;
+  private peek = 0;
+  private devGifts = 0;   // solo sviluppo: parte con tanti doni gia' raccolti   // solo sviluppo: sposta l'inquadratura in avanti di tanti pixel
 
   private state: GameState = 'playing';
   private score = 0;
@@ -60,13 +69,14 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
-  init(data: { name?: string; character?: string; score?: number; t?: number; peek?: number }): void {
+  init(data: { name?: string; character?: string; score?: number; t?: number; peek?: number; gifts?: number }): void {
     this.playerName = data.name ?? 'Player';
     // in sviluppo si puo' forzare qualunque personaggio; altrimenti vale solo se e' sbloccato
     this.character = import.meta.env.DEV && data.character ? data.character : getCharacter(data.character ?? loadSelected().id).id;
     this.startScore = import.meta.env.DEV ? (data.score ?? 0) : 0;   // solo per le prove in sviluppo
     this.startTime = import.meta.env.DEV ? (data.t ?? 0) : 0;
     this.peek = import.meta.env.DEV ? (data.peek ?? 0) : 0;
+    this.devGifts = import.meta.env.DEV ? (data.gifts ?? 0) : 0;
   }
 
   create(): void {
@@ -87,6 +97,13 @@ export class GameScene extends Phaser.Scene {
     this.speed = paceAtTime(this.elapsed).speed;
     this.invul = 0;
     this.animT = 0;
+    // (in sviluppo si puo' partire con alcuni doni gia' presi: l'ultimo viene "raccolto" piu' sotto, a HUD pronto)
+    this.gifts = CONFIG.gifts.map((_, i) => i < this.devGifts - 1);
+    this.giftNext = Phaser.Math.Between(0, CONFIG.gifts.length - 1);   // l'ordine dei doni cambia a ogni partita
+    this.giftShown = CONFIG.gifts.map((_, i) => i < this.devGifts);
+    this.boost = 0;
+    this.streaks = [];
+    this.streakAcc = 0;
     this.objects = [];
     this.pl = newPlayer();
     this.level = new Level();
@@ -98,6 +115,9 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < KING_SHEET.frames; i++) this.runFrames.push({ key: runKey(this.character), frame: i });
     this.jumpFrame = Math.min(KING_SHEET.jumpFrame, this.runFrames.length - 1);
     this.shadow = this.add.image(C.playerX, C.level.baselineY, 'shadow').setDepth(19);
+    // effetti del premio dei tre doni: scie dietro al personaggio e alone luminoso
+    this.streakG = this.add.graphics().setDepth(17);
+    this.aura = this.add.image(0, 0, 'glow').setDepth(18).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(280, 280).setVisible(false);
     this.player = this.add.image(C.playerX, C.level.baselineY, this.runFrames[0].key, this.runFrames[0].frame).setOrigin(0.5, 1).setDepth(20);
     this.curKey = '';
     this.setPlayerTexture(this.runFrames[0]);
@@ -108,6 +128,10 @@ export class GameScene extends Phaser.Scene {
       this.score = this.startScore;
       this.hud.setScore(this.score, false);
       this.checkTarget();
+    }
+    for (let i = 0; i < Math.min(this.devGifts, this.gifts.length); i++) {
+      if (this.gifts[i]) this.hud.setGift(i);
+      else this.collectGift(i, C.width / 2, 330);
     }
     this.sky.set(this.nightAmount());
     this.applyAmbient();
@@ -203,19 +227,74 @@ export class GameScene extends Phaser.Scene {
         hitW: t.hitW, hitH: t.hitH, hitDx: t.hitDx, hitDz: t.hitDz, points: 0, done: false, fly,
       });
     } else if (sp.kind === 'pickup' && sp.pickup) {
-      const t = sp.pickup;
+      // di norma una stella; nei punti "speciali" uno dei tre doni che ancora mancano
+      const gift = sp.special ? this.pickMissingGift(this.paceAt(sp.wx)) : -1;
+      const t = gift >= 0 ? CONFIG.gifts[gift] : sp.pickup;
       const k = CONFIG.hitbox.pickupScale;
       const s = this.add.image(0, 0, t.key).setOrigin(0.5, 1).setDisplaySize(t.width, t.height).setDepth(12).setTint(amb);
-      // alone luminoso: non segue la luce del giorno, quindi di notte i doni brillano
-      const glowSize = Math.max(t.width, t.height) * 2.3;
+      // alone luminoso (non segue la luce del giorno, quindi di notte brilla): grande sui doni, piccolo sulle stelle
+      const glowSize = Math.max(t.width, t.height) * (gift >= 0 ? 2.8 : 1.9);
       const glow = this.add.image(0, 0, 'glow').setDisplaySize(glowSize, glowSize).setDepth(11).setBlendMode(Phaser.BlendModes.ADD);
-      this.objects.push({ s, glow, kind: 'pickup', air: sp.air ?? false, wx: sp.wx, z: sp.z, hitW: t.width * k, hitH: t.height * k, points: t.points, done: false });
+      this.objects.push({
+        s, glow, kind: 'pickup', air: sp.air ?? false, wx: sp.wx, z: sp.z, hitW: t.width * k, hitH: t.height * k,
+        points: gift >= 0 ? 0 : sp.pickup.points, done: false, gift: gift >= 0 ? gift : undefined,
+      });
     }
+  }
+
+  /**
+   * Il dono da far comparire in un punto del livello, oppure -1 (li' resta una stella). p = difficolta' e tempo
+   * di quando il player ci arrivera'. Ogni dono ha la sua soglia di progressione (l'ultimo solo a partita molto
+   * avanzata) e compare una volta sola: mancato quello, non torna piu'.
+   */
+  private pickMissingGift(p: Pace): number {
+    const n = this.gifts.length;
+    const shown = this.giftShown.filter(Boolean).length;
+    if (shown >= n || p.d < CONFIG.gift.appearAt[shown]) return -1;
+    for (let k = 0; k < n; k++) {
+      const i = (this.giftNext + k) % n;
+      if (!this.giftShown[i]) {
+        this.giftShown[i] = true;
+        this.giftNext = i + 1;
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** Un dono e' uscito di scena senza essere raccolto: la sua casella resta spenta per tutta la partita. */
+  private giftGone(o: WorldObj): void {
+    if (o.gift !== undefined && !this.gifts[o.gift]) this.hud.setGiftMissed(o.gift);
+  }
+
+  /** Raccolto uno dei tre doni: si accende la sua casella; con il terzo scatta il premio. */
+  private collectGift(i: number, x: number, y: number): void {
+    if (this.gifts[i]) return;
+    this.gifts[i] = true;
+    this.hud.setGift(i);
+    this.hud.announce(x, y, CONFIG.gifts[i].name);
+    if (!this.gifts.every(Boolean)) return;
+
+    const G = CONFIG.gift;
+    this.score += G.bonusPoints;
+    this.hud.setScore(this.score);
+    this.checkTarget();
+    this.boost = G.boostSeconds;
+    this.hud.announce(CONFIG.width / 2, 250, `TRE DONI!  +${G.bonusPoints}`, 66, 1900);
+  }
+
+  /** Moltiplicatore della velocita' durante il premio: sale e scende in modo morbido ai due estremi. */
+  private boostFactor(): number {
+    if (this.boost <= 0) return 1;
+    const G = CONFIG.gift;
+    const ramp = Math.min(1, this.boost / 0.8, (G.boostSeconds - this.boost) / 0.4);
+    return 1 + (G.boostSpeed - 1) * Math.max(0, ramp);
   }
 
   private clearObjects(fromX: number, toX: number): void {
     this.objects = this.objects.filter((o) => {
       if (o.wx >= fromX && o.wx <= toX) {
+        this.giftGone(o);
         o.s.destroy();
         o.glow?.destroy();
         return false;
@@ -226,7 +305,7 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- eventi di gioco ----------
   private hurt(): void {
-    if (this.invul > 0) return;
+    if (this.invul > 0 || this.boost > 0) return;
     this.loseLife();
   }
 
@@ -262,7 +341,7 @@ export class GameScene extends Phaser.Scene {
     });
     // player = nome da mettere sulla cartolina: solo chi ha un account, gli ospiti restano anonimi
     const player = getSession()?.username ?? null;
-    this.scene.start('GameOver', { name: this.playerName, player, character: this.character, score: this.score, win, report });
+    this.scene.start('GameOver', { name: this.playerName, player, character: this.character, gifts: [...this.gifts], score: this.score, win, report });
   }
 
   private handlePhysics(res: StepResult): void {
@@ -299,26 +378,61 @@ export class GameScene extends Phaser.Scene {
       }
       if (!o.done && overlapsAny(pBoxes, objectBox(o))) {
         if (o.kind === 'pickup') {
-          this.score += o.points;
-          this.hud.setScore(this.score);
-          this.checkTarget();
-          this.hud.popup(o.s.x, o.s.y - o.s.displayHeight, o.points);
+          if (o.gift !== undefined) {
+            this.collectGift(o.gift, o.s.x, o.s.y - o.s.displayHeight);
+          } else {
+            this.score += o.points;
+            this.hud.setScore(this.score);
+            this.checkTarget();
+            this.hud.popup(o.s.x, o.s.y - o.s.displayHeight, o.points);
+          }
           o.s.destroy();
           o.glow?.destroy();
           this.objects.splice(i, 1);
           continue;
         }
-        if (this.invul <= 0) {
+        if (this.invul <= 0 && this.boost <= 0) {
           o.done = true;
           this.loseLife();
           if (this.state !== 'playing') return;
         }
       }
       if (o.wx - this.pl.x + C.playerX < -150) {
+        this.giftGone(o);
         o.s.destroy();
         o.glow?.destroy();
         this.objects.splice(i, 1);
       }
+    }
+  }
+
+  /** Premio dei tre doni: alone attorno al personaggio e scie orizzontali che gli scorrono dietro. */
+  private renderBoost(dt: number): void {
+    const g = this.streakG;
+    g.clear();
+    const on = this.boost > 0 && this.state === 'playing';
+    const px = this.player.x;
+    const py = this.player.y;
+    this.aura.setVisible(on);
+    if (on) {
+      const fade = Math.min(1, this.boost / 0.8);
+      this.aura.setPosition(px, py - 56).setAlpha(fade * (0.75 + 0.2 * Math.sin(this.glowT * 9)));
+      // nuove scie: partono dietro al personaggio, ad altezze a caso tra le zampe e la testa
+      this.streakAcc += dt * 46;
+      while (this.streakAcc >= 1) {
+        this.streakAcc -= 1;
+        this.streaks.push({ x: px - 10 - Math.random() * 40, y: py - 6 - Math.random() * 104, len: 40 + Math.random() * 70, life: 1 });
+      }
+    }
+    for (let i = this.streaks.length - 1; i >= 0; i--) {
+      const s = this.streaks[i];
+      s.life -= dt / 0.34;
+      s.x -= 1100 * dt;
+      if (s.life <= 0) {
+        this.streaks.splice(i, 1);
+        continue;
+      }
+      g.fillStyle(0xfff2c2, 0.75 * s.life).fillRect(s.x - s.len, s.y, s.len, 3);
     }
   }
 
@@ -336,7 +450,16 @@ export class GameScene extends Phaser.Scene {
 
       // progressione: velocita' e difficolta' salgono col tempo fino al massimo
       this.elapsed += dt;
-      this.speed = paceAtTime(this.elapsed).speed;
+      if (this.boost > 0) {
+        this.boost -= dt;
+        if (this.boost <= 0) {
+          // finito il premio: ancora un attimo di invulnerabilita' (il personaggio lampeggia) per riprendere il ritmo
+          this.boost = 0;
+          this.invul = CONFIG.invulnerableTime;
+        }
+        this.hud.setBonus(this.boost / CONFIG.gift.boostSeconds);
+      }
+      this.speed = paceAtTime(this.elapsed).speed * this.boostFactor();
 
       this.handlePhysics(stepPlayer(this.pl, this.level, this.speed, dt, pressed, held));
       if (this.state === 'playing') this.stepObjects(dt);
@@ -366,10 +489,12 @@ export class GameScene extends Phaser.Scene {
     for (const o of this.objects) {
       o.s.setPosition(o.wx + off, L.baselineY - o.z);
       // l'alone resta centrato sul dono e pulsa piano (ogni dono con un ritmo un po' sfasato)
-      o.glow?.setPosition(o.s.x, o.s.y - o.s.displayHeight / 2).setAlpha(0.6 + 0.2 * Math.sin(this.glowT * 4 + o.wx * 0.01));
+      const pulse = Math.sin(this.glowT * 4 + o.wx * 0.01);
+      o.glow?.setPosition(o.s.x, o.s.y - o.s.displayHeight / 2).setAlpha(o.gift !== undefined ? 0.7 + 0.25 * pulse : 0.3 + 0.1 * pulse);
     }
 
     this.player.setPosition(C.playerX - this.peek, L.baselineY - this.pl.z);
+    this.renderBoost(dt);
 
     // ombra sulla superficie sotto i piedi
     const fw = L.feetHalfWidth;

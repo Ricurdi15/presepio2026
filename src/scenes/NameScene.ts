@@ -3,7 +3,8 @@ import { CONFIG } from '../config';
 import { ApiError, login, register } from '../api';
 import { clearSession, getSession } from '../session';
 import { addBackdrop } from '../backdrop';
-import { BTN_COLOR_CSS, UI_FONT_CSS as FONT_CSS, addCredits, makeButton, textStyle } from '../ui';
+import { BTN_COLOR_CSS, UI_FONT_CSS as FONT_CSS, addCredits, makeButton, roundBox, textStyle } from '../ui';
+import { forgetRulesSeen, openRules, rulesSeen } from '../rules';
 
 const FIELD =
   `width:100%;box-sizing:border-box;font:600 28px ${FONT_CSS};padding:10px 14px;border:none;border-radius:8px;outline:none;text-align:center;background:rgba(255,255,255,0.94);color:#14172a;`;
@@ -31,22 +32,29 @@ export class NameScene extends Phaser.Scene {
     if (session) this.showLoggedIn(session.username, session.best);
     else this.showForm();
 
-    this.add
-      .text(
-        W / 2,
-        646,
-        'PC: SPAZIO = salto (tieni premuto per saltare più in alto)\n' +
-          'Telefono: tocca lo schermo = salto (tieni premuto per saltare più in alto)',
-        textStyle(19, '#a9b0c9'),
-      )
-      .setOrigin(0.5);
+    // regolamento (comandi, vite, stelle, i tre doni)
+    const rules = roundBox(this, W / 2, 640, 230, 44, 22);
+    rules.paint(0x1c2140, 0x8a90a8, 2);
+    this.add.text(W / 2, 640, 'COME SI GIOCA', textStyle(22, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
+    rules.zone.on('pointerover', () => rules.paint(0x2e3560, 0x8a90a8, 2));
+    rules.zone.on('pointerout', () => rules.paint(0x1c2140, 0x8a90a8, 2));
+    rules.zone.on('pointerup', () => openRules());
+  }
+
+  /** Va alla scelta del Re. La prima volta (o dopo una registrazione) prima si apre il regolamento. */
+  private play(name: string): void {
+    const go = (): void => {
+      if (this.sys.isActive()) this.scene.start('Select', { name });
+    };
+    if (rulesSeen()) go();
+    else openRules(go);
   }
 
   private showLoggedIn(username: string, best: number): void {
     const W = CONFIG.width;
     this.add.text(W / 2, 330, `Ciao, ${username}!`, textStyle(48, '#ffd54a')).setOrigin(0.5);
     if (best > 0) this.add.text(W / 2, 384, `Record personale: ${best}`, textStyle(28, '#c9d0e6')).setOrigin(0.5);
-    makeButton(this, W / 2, 470, 300, 84, 'START', () => this.scene.start('Select', { name: username }));
+    makeButton(this, W / 2, 470, 300, 84, 'START', () => this.play(username));
     const out = this.add
       .text(W / 2, 554, 'Esci / cambia utente', textStyle(24, '#a9b0c9'))
       .setOrigin(0.5)
@@ -89,7 +97,7 @@ export class NameScene extends Phaser.Scene {
         const s = (await fn()) as { username: string };
         // se il browser non salva la sessione (es. storage bloccato) si parte direttamente, altrimenti si resterebbe sul modulo
         if (getSession()) this.scene.restart();
-        else this.scene.start('Select', { name: s.username });
+        else this.play(s.username);
       } catch (e) {
         msg.textContent = e instanceof ApiError ? e.message : 'Errore imprevisto';
         setBusy(false);
@@ -97,8 +105,14 @@ export class NameScene extends Phaser.Scene {
     };
 
     bLogin.addEventListener('click', () => void run(() => login(user.value.trim(), pass.value)));
-    bReg.addEventListener('click', () => void run(() => register(user.value.trim(), pass.value)));
-    bGuest.addEventListener('click', () => this.scene.start('Select', { name: user.value.trim().slice(0, 16) || 'Ospite' }));
+    bReg.addEventListener('click', () =>
+      void run(async () => {
+        const s = await register(user.value.trim(), pass.value);
+        forgetRulesSeen();   // nuovo giocatore: al primo START si apre il regolamento
+        return s;
+      }),
+    );
+    bGuest.addEventListener('click', () => this.play(user.value.trim().slice(0, 16) || 'Ospite'));
     pass.addEventListener('keydown', (e: KeyboardEvent) => {
       if (e.key === 'Enter') bLogin.click();
     });

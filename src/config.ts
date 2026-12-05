@@ -12,7 +12,7 @@ export interface SheetDef {
 
 export interface PickupDef {
   key: string;          // nome texture
-  path: string;         // file in /public
+  path?: string;        // file in /public (assente = texture disegnata dal gioco, come le stelle)
   points: number;
   weight: number;       // piu' alto = piu' frequente
   width: number;        // dimensione a schermo
@@ -55,11 +55,27 @@ export interface HazardCfg {
   minDifficulty: number;  // 0..1: da quando puo' comparire
 }
 
-// I tre doni, dal meno al piu' prezioso. Compaiono a caso sia a terra sia in aria.
+// Le stelle: gli oggetti normali che danno punti, in tre colori dal meno al piu' prezioso.
+// Compaiono a caso sia a terra sia in aria. Sono disegnate dal gioco (vedi BootScene), nello stile della cometa.
 const pickups: PickupDef[] = [
-  { key: 'gift_mirra',   path: '/assets/gift_mirra.png',   points: 10, weight: 1,    width: 44, height: 40 },
-  { key: 'gift_incenso', path: '/assets/gift_incenso.png', points: 25, weight: 0.55, width: 40, height: 48 },
-  { key: 'gift_oro',     path: '/assets/gift_oro.png',     points: 50, weight: 0.24, width: 56, height: 32 },
+  { key: 'star_1', points: 10, weight: 1,    width: 34, height: 34 },   // argento
+  { key: 'star_2', points: 25, weight: 0.55, width: 34, height: 34 },   // gialla
+  { key: 'star_3', points: 50, weight: 0.24, width: 34, height: 34 },   // arancio
+];
+
+export interface GiftDef {
+  key: string;
+  path: string;
+  name: string;         // scritta che compare quando lo raccogli
+  width: number;        // dimensione a schermo
+  height: number;
+}
+
+// I tre doni dei Magi: oggetti speciali, ognuno si raccoglie una volta sola per partita (vedi CONFIG.gift).
+const gifts: GiftDef[] = [
+  { key: 'gift_oro',     path: '/assets/gift_oro.png',     name: 'ORO',     width: 62, height: 35 },
+  { key: 'gift_incenso', path: '/assets/gift_incenso.png', name: 'INCENSO', width: 44, height: 52 },
+  { key: 'gift_mirra',   path: '/assets/gift_mirra.png',   name: 'MIRRA',   width: 50, height: 46 },
 ];
 
 // I nemici. Quelli alti e la gallina arrivano piu' avanti nella partita.
@@ -111,9 +127,21 @@ export const CONFIG = {
 
   // --- regole ---
   maxLives: 3,
-  // punteggio obiettivo: quando lo raggiungi passa la stella cometa. A 850 un giocatore medio ci arriva
-  // dopo ~65 s (stima: ~600 punti a 48 s, ~770 a 60 s), quindi a notte gia' fatta
+  // punteggio obiettivo: quando lo raggiungi passa la stella cometa. Con le sole stelle un giocatore medio
+  // fa ~600 punti a 48 s e ~770 a 60 s; i tre doni ne aggiungono 400 in un colpo
   targetScore: 1000,
+
+  // --- i tre doni (oro, incenso, mirra) ---
+  gift: {
+    // Da quale punto della progressione (0..1, lo stesso numero "diff" che si vede in sviluppo) puo' comparire
+    // il primo, il secondo e il terzo dono: l'ultimo solo quando il gioco e' ormai al massimo.
+    // Ogni dono compare UNA volta sola: se lo manchi e' perso per quella partita.
+    appearAt: [0.35, 0.62, 0.88],
+    candidateSeconds: 3,     // ogni quanto il livello propone un punto adatto a ospitare un dono
+    bonusPoints: 400,        // premio quando li hai tutti e tre
+    boostSeconds: 10,        // durata di velocita' extra + invulnerabilita'
+    boostSpeed: 1.25,        // moltiplicatore della velocita' durante il premio
+  },
 
   // --- giorno -> notte, in frazioni della progressione (0..1) ---
   night: {
@@ -196,7 +224,7 @@ export const CONFIG = {
       { x0: -40, x1: 44, z0: 0,  z1: 72 },    // cammello (corpo, zampe, testa)
       { x0: -25, x1: 6,  z0: 72, z1: 110 },   // cavaliere
     ],
-    pickupScale: 1,            // hitbox raccoglibili = 100% dello sprite
+    pickupScale: 1.25,         // hitbox raccoglibili = 125% dello sprite (le stelle sono piccole: un po' di tolleranza)
   },
 
   // --- salto stile Mario ---
@@ -206,13 +234,15 @@ export const CONFIG = {
   jumpBuffer: 0.1,
 
   pickups,
+  gifts,
   obstacles,
 };
 
 // Gizmo di sviluppo. 'enabled' e' true solo con `npm run dev` e si spegne da solo nella build.
 // Metti enabled: false per disattivarli del tutto, oppure spegni le singole voci.
 export const DEBUG = {
-  enabled: Boolean(import.meta.env?.DEV),
+  // attivo solo in sviluppo; aggiungi &nodebug all'indirizzo per nasconderlo
+  enabled: Boolean(import.meta.env?.DEV) && !(typeof location !== 'undefined' && location.search.includes('nodebug')),
   hitboxes: true,       // rettangoli (verde player, rosso ostacoli, giallo/azzurro oggetti, bianco = collisione)
   terrain: true,        // linee del terreno (giallo = suolo solido, azzurro = piattaforme) e appoggio dei piedi (viola)
   spriteBounds: false,  // contorno blu degli sprite (per confrontarli con le hitbox)

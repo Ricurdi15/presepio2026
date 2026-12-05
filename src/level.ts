@@ -21,6 +21,7 @@ export interface Spawn {
   air?: boolean;           // dono sospeso in aria (serve solo ai gizmo)
   obstacle?: ObstacleDef;
   pickup?: PickupDef;
+  special?: boolean;       // qui va uno dei tre doni (se ne mancano ancora), non una stella
 }
 
 /** Stima di difficolta' e velocita' al momento (t, in secondi di gioco) in cui il player arrivera' in un punto. */
@@ -48,8 +49,10 @@ export class Level {
   private genX = 0;
   private genTop = 0;
   private last: HazardId | null = null;
+  private nextGiftT = 0;   // secondo di gioco del prossimo punto adatto a un dono
 
   reset(startX: number): void {
+    this.nextGiftT = CONFIG.gift.appearAt[0] * CONFIG.difficulty.rampSeconds;
     this.ground = [];
     this.platforms = [];
     this.last = null;
@@ -65,6 +68,16 @@ export class Level {
   generateUntil(limit: number, pace: PaceFn): Spawn[] {
     const out: Spawn[] = [];
     while (this.genX < limit) this.addChunk(pace, out);
+    // a intervalli regolari uno degli oggetti raccoglibili viene segnato come possibile "dono"
+    // (se poi lo diventa davvero lo decide la partita: dipende da quanti ne hai gia' raccolti)
+    for (const sp of out) {
+      if (sp.kind !== 'pickup') continue;
+      const t = pace(sp.wx).t;
+      if (t >= this.nextGiftT) {
+        sp.special = true;
+        this.nextGiftT = t + CONFIG.gift.candidateSeconds;
+      }
+    }
     return out;
   }
 

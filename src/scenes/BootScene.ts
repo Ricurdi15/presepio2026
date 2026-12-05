@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ASSET_FILES, CHARACTERS, CONFIG, KING_SHEET, assetUrl } from '../config';
 import { deadKey, getCharacter, loadSelected, runKey } from '../characters';
+import { openRules } from '../rules';
 
 // Carica tutte le immagini, prepara le animazioni e genera l'ombra del personaggio.
 export class BootScene extends Phaser.Scene {
@@ -14,7 +15,8 @@ export class BootScene extends Phaser.Scene {
       this.load.spritesheet(runKey(c.id), assetUrl(c.run), { frameWidth: K.frameWidth, frameHeight: K.frameHeight });
       this.load.image(deadKey(c.id), assetUrl(c.dead));
     }
-    for (const p of CONFIG.pickups) this.load.image(p.key, assetUrl(p.path));
+    for (const p of CONFIG.pickups) if (p.path) this.load.image(p.key, assetUrl(p.path));
+    for (const g of CONFIG.gifts) this.load.image(g.key, assetUrl(g.path));
     for (const o of CONFIG.obstacles) {
       if (o.sheet) this.load.spritesheet(o.key, assetUrl(o.path), { frameWidth: o.sheet.frameWidth, frameHeight: o.sheet.frameHeight });
       else this.load.image(o.key, assetUrl(o.path));
@@ -38,6 +40,8 @@ export class BootScene extends Phaser.Scene {
       //   ?autostart&score=600&t=48          parte con quel punteggio e a quel secondo di gioco
       //   ?autostart&char=kevin              con quel personaggio (anche se bloccato)
       //   ?autostart&peek=1500               inquadra il livello 1500 pixel piu' avanti (per controllare la grafica)
+      //   ?autostart&gifts=2                 parte con 2 dei tre doni gia' raccolti (con 3 scatta subito il premio)
+      //   ?autostart&rules                   apre la schermata iniziale con il regolamento aperto
       //   ?autostart&select                  apre la scelta del personaggio
       //   ?autostart&gameover&score=900&user=Mario   apre la schermata finale
       const q = new URLSearchParams(location.search);
@@ -50,12 +54,16 @@ export class BootScene extends Phaser.Scene {
       if (q.has('gameover')) {
         this.scene.start('GameOver', {
           name: q.get('user') ?? 'Test', player: q.get('user'), character: getCharacter(character).id,
+          gifts: CONFIG.gifts.map((_, i) => i < (Number(q.get('gifts')) || 0)),
           score, win: score >= CONFIG.targetScore, report: Promise.resolve(null),
         });
+      } else if (q.has('rules')) {
+        this.scene.start('Name');
+        openRules();
       } else if (q.has('select')) {
         this.scene.start('Select', { name: 'Test' });
       } else {
-        this.scene.start('Game', { name: 'Test', character, score, t: Number(q.get('t')) || 0, peek: Number(q.get('peek')) || 0 });
+        this.scene.start('Game', { name: 'Test', character, score, t: Number(q.get('t')) || 0, peek: Number(q.get('peek')) || 0, gifts: Number(q.get('gifts')) || 0 });
       }
     });
   }
@@ -85,6 +93,37 @@ export class BootScene extends Phaser.Scene {
       g.clear();
     }
     g.destroy();
+
+    // stelle raccoglibili: stessa forma e stesso tratto della stella cometa, in tre colori
+    const star = (key: string, fill: string, line: string): void => {
+      if (tex.exists(key)) return;
+      const c = tex.createCanvas(key, 72, 72);
+      if (!c) return;
+      const ctx = c.getContext();
+      ctx.translate(36, 38);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? 26 : 12.5;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = line;
+      ctx.stroke();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      // piccolo riflesso chiaro in alto a sinistra
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.beginPath();
+      ctx.ellipse(-6, -7, 5, 2.6, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      c.refresh();
+    };
+    star('star_1', '#eef3ff', '#8c9ec4');
+    star('star_2', '#fff45c', '#f39800');
+    star('star_3', '#ffbe4d', '#de4f27');
 
     if (!tex.exists('glow')) {
       // alone luminoso morbido (doni e stella cometa): disco chiaro che sfuma nel nulla

@@ -23,7 +23,7 @@ export class DebugGizmos {
     this.g = scene.add.graphics().setDepth(2000);
     if (DEBUG.stats) {
       this.label = scene.add
-        .text(CONFIG.width / 2, 12, '', { fontFamily: 'monospace', fontSize: '18px', color: '#ffffff', backgroundColor: '#000000aa' })
+        .text(CONFIG.width / 2, 96, '', { fontFamily: 'monospace', fontSize: '18px', color: '#ffffff', backgroundColor: '#000000aa' })
         .setOrigin(0.5, 0)
         .setDepth(2001);
     }

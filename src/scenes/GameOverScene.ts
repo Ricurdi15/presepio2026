@@ -14,6 +14,7 @@ interface GameOverData {
   name: string;
   player: string | null;   // nome sulla cartolina (null = ospite)
   character?: string;      // personaggio usato: "Riprova" riparte con lo stesso
+  gifts?: boolean[];       // doni raccolti nella partita: compaiono sulla cartolina
   score: number;
   win: boolean;
   report: Promise<GameReport | null>;   // la partita viene salvata mentre la schermata e' gia' visibile
@@ -150,8 +151,8 @@ export class GameOverScene extends Phaser.Scene {
 
   /** Cartolina premio: anteprima grande (si apre a tutto schermo toccandola) + tasti per salvarla o condividerla. */
   private async showCard(alive: () => boolean): Promise<void> {
-    const { score, player } = this.res;
-    const canvas = await buildShareCard({ score, player });
+    const { score, player, gifts } = this.res;
+    const canvas = await buildShareCard({ score, player, gifts });
     const blob = await canvasToBlob(canvas);
     if (!alive()) return;
 
