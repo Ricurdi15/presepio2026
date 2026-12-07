@@ -170,6 +170,9 @@ export const CONFIG = {
     // (2 di fila fino a `from` della progressione, poi 3)
     maxObstacleRun: { early: 2, late: 3, from: 0.75 },
     breatherSeconds: 0.55,
+    // Aiuto per le serie di tre nemici: una piattaforma sospesa corta sopra il secondo. Saltando il primo con un
+    // salto pieno ci si atterra sopra, e da li' un altro salto scavalca il terzo. Il bordo fa male come sempre.
+    runPlatform: { width: 300, height: 150 },
     edgeMarginSeconds: 0.3,  // niente ostacoli a meno di cosi' dall'inizio/fine di un tratto piano
     obstacleChance: { start: 0.6, end: 0.92 },   // probabilita' di ostacolo per slot
     pickupChance: { start: 0.5, end: 0.35 },      // probabilita' di oggetti per slot

@@ -12,6 +12,7 @@ export interface Surface {
   x0: number;
   x1: number;
   top: number;
+  help?: boolean;   // piattaforma di aiuto sopra una serie di tre nemici
 }
 
 export interface Spawn {
@@ -267,25 +268,29 @@ export class Level {
     if (b - a < 80) return;
 
     const spacing = p.speed * lerp(D.slotSeconds.start, D.slotSeconds.end, p.k);
-    const pObs = withObstacles ? lerp(D.obstacleChance.start, D.obstacleChance.end, p.k) : 0;
+    const pObs = !withObstacles ? 0 : ONLY_RUNS ? 1 : lerp(D.obstacleChance.start, D.obstacleChance.end, p.k);
     const pPick = lerp(D.pickupChance.start, D.pickupChance.end, p.k);
     const avail = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d);
     const AIR = CONFIG.level.pickupAirElevation;
 
     let x = a + rand(0, spacing * 0.4);
     let run = 0;   // ostacoli di fila
+    let runXs: number[] = [];   // dove sono gli ostacoli della serie in corso
     const maxRun = p.d >= D.maxObstacleRun.from ? D.maxObstacleRun.late : D.maxObstacleRun.early;
     while (x < b) {
       if (run >= maxRun) {
         run = 0;
+        runXs = [];
         x += p.speed * D.breatherSeconds;
         continue;
       }
       const r = Math.random();
       if (r < pObs && avail.length > 0) {
         run++;
+        runXs.push(x);
         const ob = this.weighted(avail)!;
         out.push({ kind: 'obstacle', wx: x, z: seg.top, obstacle: ob });
+        if (run === 3) this.addRunPlatform(runXs[1], seg.top, out);
         // a difficolta' alta, a volte un secondo ostacolo subito dietro: si superano con un solo salto lungo
         const dbl = D.doubleObstacle;
         if (p.k > dbl.from && Math.random() < dbl.chance * ((p.k - dbl.from) / (1 - dbl.from))) {
@@ -304,14 +309,27 @@ export class Level {
         }
       } else if (r < pObs + pPick) {
         run = 0;
+        runXs = [];
         // fila di tre doni uguali: a terra oppure in aria (da prendere con un salto)
         const def = this.pickPickup();
         const air = Math.random() < 0.3;
         if (def) for (let k = 0; k < 3; k++) out.push({ kind: 'pickup', air, wx: x + k * 58, z: seg.top + (air ? AIR : 0), pickup: def });
       }
-      else run = 0;
+      else {
+        run = 0;
+        runXs = [];
+      }
       x += spacing * rand(0.85, 1.15);
     }
+  }
+
+  /** Tre nemici di fila: una piattaforma sospesa corta sopra il secondo (vedi runPlatform in config), con una stella sopra. */
+  private addRunPlatform(second: number, ground: number, out: Spawn[]): void {
+    const R = CONFIG.difficulty.runPlatform;
+    const top = ground + R.height;
+    this.platforms.push({ x0: second - R.width / 2, x1: second + R.width / 2, top, help: true });
+    const def = this.pickPickup();
+    if (def) out.push({ kind: 'pickup', wx: second, z: top, pickup: def });
   }
 
   /** Piattaforme singole sospese sopra un tratto piano; a volte con un ostacolo sotto. */
@@ -376,4 +394,6 @@ export class Level {
 }
 
 // Solo in sviluppo: con ?steps nell'indirizzo il livello e' fatto di soli gradini (per controllarne il disegno).
+// Con ?runs ogni spazio dei tratti piani ha un nemico (per controllare le serie di tre e la loro piattaforma).
+const ONLY_RUNS = import.meta.env.DEV && new URLSearchParams(location.search).has('runs');
 const ONLY_STEPS = import.meta.env.DEV && new URLSearchParams(location.search).has('steps');
