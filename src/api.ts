@@ -48,8 +48,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   }
 }
 
-export async function register(username: string, password: string): Promise<Session> {
-  const s = await call<Session>('/api/register', { username, password });
+export async function register(username: string, email: string, password: string): Promise<Session> {
+  const s = await call<Session>('/api/register', { username, email, password });
   setSession(s);
   return s;
 }

@@ -3,13 +3,20 @@ import { CONFIG } from '../config';
 import { ApiError, login, register } from '../api';
 import { clearSession, getSession } from '../session';
 import { addBackdrop } from '../backdrop';
-import { BTN_COLOR_CSS, UI_FONT_CSS as FONT_CSS, addCredits, makeButton, roundBox, textStyle } from '../ui';
+import { BTN_COLOR_CSS, UI_FONT_CSS as FONT_CSS, addCredits, makeButton, makeGhostButton, roundBox, textStyle } from '../ui';
 import { forgetRulesSeen, openRules, rulesSeen } from '../rules';
+import { openInstagram } from '../social';
 
 const FIELD =
-  `width:100%;box-sizing:border-box;font:600 28px ${FONT_CSS};padding:10px 14px;border:none;border-radius:8px;outline:none;text-align:center;background:rgba(255,255,255,0.94);color:#14172a;`;
+  `width:100%;box-sizing:border-box;font:600 26px ${FONT_CSS};padding:8px 12px;border:none;border-radius:8px;outline:none;text-align:center;background:rgba(255,255,255,0.94);color:#14172a;`;
 const BTN =
-  `flex:1;font:700 26px ${FONT_CSS};padding:12px;border:none;border-radius:8px;background:${BTN_COLOR_CSS};color:#fff;cursor:pointer;`;
+  `width:100%;box-sizing:border-box;font:700 25px ${FONT_CSS};padding:9px 8px;border:none;border-radius:8px;background:${BTN_COLOR_CSS};color:#fff;cursor:pointer;`;
+// tasto secondario: scuro con il bordo chiaro
+const ALT =
+  `flex:1;min-width:0;box-sizing:border-box;font:700 21px ${FONT_CSS};padding:9px 6px;border:2px solid #8a90a8;border-radius:8px;background:#1c2140;color:#fff;cursor:pointer;`;
+const TITLE = `text-align:center;color:#ffd54a;font:700 26px ${FONT_CSS};letter-spacing:1px;line-height:30px;`;
+const NOTE = `text-align:center;color:#a9b0c9;font:600 17px ${FONT_CSS};line-height:18px;`;
+const BOX = 'flex-direction:column;gap:8px;';
 
 // Schermata iniziale: accesso / registrazione / ospite (o "Ciao, nome" se sei gia' dentro).
 export class NameScene extends Phaser.Scene {
@@ -33,12 +40,17 @@ export class NameScene extends Phaser.Scene {
     else this.showForm();
 
     // regolamento (comandi, vite, stelle, i tre doni)
-    const rules = roundBox(this, W / 2, 640, 230, 44, 22);
-    rules.paint(0x1c2140, 0x8a90a8, 2);
-    this.add.text(W / 2, 640, 'COME SI GIOCA', textStyle(22, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
-    rules.zone.on('pointerover', () => rules.paint(0x2e3560, 0x8a90a8, 2));
-    rules.zone.on('pointerout', () => rules.paint(0x1c2140, 0x8a90a8, 2));
-    rules.zone.on('pointerup', () => openRules());
+    // e, accanto, i profili Instagram di chi ha fatto il gioco
+    const pill = (x: number, label: string, onTap: () => void): void => {
+      const box = roundBox(this, x, 644, 256, 46, 23);
+      box.paint(0x1c2140, 0x8a90a8, 2);
+      this.add.text(x, 644, label, textStyle(22, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
+      box.zone.on('pointerover', () => box.paint(0x2e3560, 0x8a90a8, 2));
+      box.zone.on('pointerout', () => box.paint(0x1c2140, 0x8a90a8, 2));
+      box.zone.on('pointerup', onTap);
+    };
+    pill(W / 2 - 136, 'COME SI GIOCA', () => openRules());
+    pill(W / 2 + 136, 'SEGUICI SU INSTAGRAM', () => openInstagram());
   }
 
   /** Va alla scelta del Re. La prima volta (o dopo una registrazione) prima si apre il regolamento. */
@@ -55,39 +67,69 @@ export class NameScene extends Phaser.Scene {
     this.add.text(W / 2, 330, `Ciao, ${username}!`, textStyle(48, '#ffd54a')).setOrigin(0.5);
     if (best > 0) this.add.text(W / 2, 384, `Record personale: ${best}`, textStyle(28, '#c9d0e6')).setOrigin(0.5);
     makeButton(this, W / 2, 470, 300, 84, 'START', () => this.play(username));
-    const out = this.add
-      .text(W / 2, 554, 'Esci / cambia utente', textStyle(24, '#a9b0c9'))
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-    out.on('pointerdown', () => {
+    makeGhostButton(this, W / 2, 562, 300, 50, 'ESCI / CAMBIA UTENTE', () => {
       clearSession();
       this.scene.restart();
     });
   }
 
+  /** Modulo di accesso; "REGISTRATI" lo scambia con il modulo di registrazione (nome, password, conferma). */
   private showForm(): void {
     const W = CONFIG.width;
     const dom = this.add.dom(W / 2, 440).createFromHTML(
-      `<div style="width:440px;display:flex;flex-direction:column;gap:12px;">
-         <input name="u" type="text" maxlength="16" placeholder="Nome utente" autocomplete="username" style="${FIELD}">
-         <input name="p" type="password" maxlength="72" placeholder="Password" autocomplete="current-password" style="${FIELD}">
-         <div style="display:flex;gap:12px;">
+      `<div style="width:480px;height:340px;display:flex;flex-direction:column;justify-content:center;gap:6px;">
+         <div name="loginBox" style="display:flex;${BOX}">
+           <div style="${TITLE}">ACCEDI</div>
+           <input name="u" type="text" maxlength="16" placeholder="Nome utente" autocomplete="username" style="${FIELD}">
+           <input name="p" type="password" maxlength="72" placeholder="Password" autocomplete="current-password" style="${FIELD}">
            <button name="login" style="${BTN}">ACCEDI</button>
-           <button name="register" style="${BTN}">REGISTRATI</button>
+           <div style="${NOTE}">oppure</div>
+           <div style="display:flex;gap:8px;">
+             <button name="toReg" style="${ALT}">REGISTRATI</button>
+             <button name="guest" style="${ALT}">GIOCA DA OSPITE</button>
+           </div>
+           <div style="${NOTE}">Da ospite non entri in classifica</div>
          </div>
-         <button name="guest" style="${BTN}background:rgba(255,255,255,0.13);font-size:22px;font-weight:600;">Gioca come ospite (non va in classifica)</button>
-         <div name="msg" style="min-height:26px;color:#ff8a8a;text-align:center;font:600 20px ${FONT_CSS};"></div>
+         <div name="regBox" style="display:none;${BOX}">
+           <div style="${TITLE}">CREA IL TUO ACCOUNT</div>
+           <input name="ru" type="text" maxlength="16" placeholder="Nome utente (va in classifica)" autocomplete="username" style="${FIELD}">
+           <input name="re" type="email" maxlength="254" placeholder="Email" autocomplete="email" inputmode="email" autocapitalize="off" style="${FIELD}">
+           <div style="display:flex;gap:8px;">
+             <input name="rp" type="password" maxlength="72" placeholder="Password" autocomplete="new-password" style="${FIELD}flex:1;min-width:0;width:0;">
+             <input name="rc" type="password" maxlength="72" placeholder="Conferma password" autocomplete="new-password" style="${FIELD}flex:1;min-width:0;width:0;">
+           </div>
+           <button name="register" style="${BTN}">REGISTRATI</button>
+           <div style="display:flex;"><button name="toLogin" style="${ALT}">HO GIÀ UN ACCOUNT: ACCEDI</button></div>
+         </div>
+         <div name="msg" style="min-height:22px;color:#ff8a8a;text-align:center;font:600 19px ${FONT_CSS};line-height:22px;"></div>
        </div>`,
     );
     // querySelector e non getChildByName: quest'ultimo funziona solo su input/bottoni, non sui div
-    const q = <T extends HTMLElement>(n: string): T => (dom.node as HTMLElement).querySelector(`[name="${n}"]`) as T;
+    const root = dom.node as HTMLElement;
+    const q = <T extends HTMLElement>(n: string): T => root.querySelector(`[name="${n}"]`) as T;
+    const loginBox = q<HTMLElement>('loginBox');
+    const regBox = q<HTMLElement>('regBox');
     const user = q<HTMLInputElement>('u');
     const pass = q<HTMLInputElement>('p');
+    const regUser = q<HTMLInputElement>('ru');
+    const regMail = q<HTMLInputElement>('re');
+    const regPass = q<HTMLInputElement>('rp');
+    const regConf = q<HTMLInputElement>('rc');
     const msg = q<HTMLElement>('msg');
     const bLogin = q<HTMLButtonElement>('login');
     const bReg = q<HTMLButtonElement>('register');
-    const bGuest = q<HTMLButtonElement>('guest');
-    const setBusy = (b: boolean): void => [bLogin, bReg, bGuest].forEach((x) => (x.disabled = b));
+    const setBusy = (b: boolean): void => root.querySelectorAll('button').forEach((x) => (x.disabled = b));
+
+    // passa da un modulo all'altro, portandosi dietro il nome gia' scritto
+    const showMode = (reg: boolean): void => {
+      msg.textContent = '';
+      if (reg) regUser.value = user.value;
+      else user.value = regUser.value;
+      loginBox.style.display = reg ? 'none' : 'flex';
+      regBox.style.display = reg ? 'flex' : 'none';
+    };
+    q<HTMLButtonElement>('toReg').addEventListener('click', () => showMode(true));
+    q<HTMLButtonElement>('toLogin').addEventListener('click', () => showMode(false));
 
     // dopo accesso/registrazione la schermata si ricarica con "Ciao, nome" e il tasto START (che porta alla scelta del Re)
     const run = async (fn: () => Promise<unknown>): Promise<void> => {
@@ -104,17 +146,41 @@ export class NameScene extends Phaser.Scene {
       }
     };
 
-    bLogin.addEventListener('click', () => void run(() => login(user.value.trim(), pass.value)));
-    bReg.addEventListener('click', () =>
+    const doLogin = (): void => {
+      if (!user.value.trim() || !pass.value) {
+        msg.textContent = 'Scrivi nome utente e password';
+        return;
+      }
+      void run(() => login(user.value.trim(), pass.value));
+    };
+    const doRegister = (): void => {
+      if (!regUser.value.trim() || !regMail.value.trim() || !regPass.value) {
+        msg.textContent = 'Compila nome utente, email e password';
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(regMail.value.trim())) {
+        msg.textContent = 'Indirizzo email non valido';
+        return;
+      }
+      if (regPass.value !== regConf.value) {
+        msg.textContent = 'Le due password non coincidono';
+        return;
+      }
       void run(async () => {
-        const s = await register(user.value.trim(), pass.value);
+        const s = await register(regUser.value.trim(), regMail.value.trim(), regPass.value);
         forgetRulesSeen();   // nuovo giocatore: al primo START si apre il regolamento
         return s;
-      }),
-    );
-    bGuest.addEventListener('click', () => this.play(user.value.trim().slice(0, 16) || 'Ospite'));
-    pass.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Enter') bLogin.click();
-    });
+      });
+    };
+    bLogin.addEventListener('click', doLogin);
+    bReg.addEventListener('click', doRegister);
+    q<HTMLButtonElement>('guest').addEventListener('click', () => this.play(user.value.trim().slice(0, 16) || 'Ospite'));
+    const onEnter = (el: HTMLInputElement, fn: () => void): void =>
+      el.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (e.key === 'Enter') fn();
+      });
+    onEnter(pass, doLogin);
+    onEnter(regConf, doRegister);
+    if (new URLSearchParams(location.search).get('form') === 'reg' && import.meta.env.DEV) showMode(true);
   }
 }

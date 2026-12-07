@@ -13,7 +13,9 @@ const TOP_H = 64;              // altezza a schermo della striscia di superficie
 const FLANK_W = 32;            // larghezza a schermo di un fianco (64 px nel file)
 const CAP_H = 64;              // parte alta del fianco (con l'erba): si disegna una volta sola
 const BODY_H = 192;            // parte bassa del fianco: si ripete in verticale
-const WALL_IN = 4;             // di quanto il muro del fianco rientra rispetto al bordo del file
+const WALL_IN = 7;             // di quanto il contorno del muro rientra rispetto al bordo del fianco
+const LINE = 3;                // spessore dei contorni tracciati dal gioco (come quelli del disegno)
+const CORNER = 16;             // da qui in poi l'angolo del fianco non ha piu' il suo contorno in cima
 const OVERLAP = 2;             // la trama entra di poco sotto il lato pieno del fianco: niente fessure
 
 const GREEN = 0xa9b07e;
@@ -83,11 +85,14 @@ export class Terrain {
       for (const [to, x] of [[leftTo, s.x0 + off + WALL_IN], [rightTo, s.x1 + off - IN]] as const) {
         if (to === null || to >= C.height || x > C.width || x + IN < 0) continue;
         const f = this.tile(this.fills, this.nFill++, 'ground_fill', -52);
-        f.setPosition(x, to).setSize((IN - WALL_IN) / S, (C.height - to) / S).setTint(ambient);
+        // parte un po' piu' su, nascosta dietro il fianco: la prima riga di una trama puo' uscire piu' chiara
+        const fy = to - 4;
+        f.setPosition(x, fy).setSize((IN - WALL_IN) / S, (C.height - fy) / S).setTint(ambient);
         f.tilePositionX = wrap((x - off) / S);
-        f.tilePositionY = wrap(to / S);
-        const edge = x === s.x0 + off + WALL_IN ? x : x + IN - WALL_IN;
-        g.fillStyle(shade(OUTLINE)).fillRect(edge - 1.5, to, 3, TOP_H - 8);
+        f.tilePositionY = wrap(fy / S);
+        // la linea prosegue esattamente sotto il contorno del muro disegnato nel fianco
+        const edge = x === s.x0 + off + WALL_IN ? x : x + IN - WALL_IN - LINE;
+        g.fillStyle(shade(OUTLINE)).fillRect(edge, to - 1, LINE, TOP_H - 7);
       }
       if (sx1 - sx0 < 1) continue;
       const worldLeft = sx0 - off;   // x del mondo al bordo sinistro visibile: aggancia la trama al terreno
@@ -98,6 +103,12 @@ export class Terrain {
       t.setPosition(sx0, top).setSize((sx1 - sx0) / S, TOP_H / S - TRIM * 2).setTint(ambient);
       t.tilePositionX = wrap(worldLeft / S);
       t.tilePositionY = TRIM;
+
+      // Contorno scuro sul bordo superiore: nel disegno l'erba finisce "tagliata" senza linea, mentre gli angoli
+      // dei fianchi ce l'hanno. La linea va da un angolo all'altro (o fino al muro del vicino piu' alto).
+      const lx0 = Math.max(-10, s.x0 + off + (leftTo !== null ? CORNER : prev && prev.top > s.top + 0.5 ? -WALL_IN : 0));
+      const lx1 = Math.min(C.width + 10, s.x1 + off - (rightTo !== null ? CORNER : next && next.top > s.top + 0.5 ? -WALL_IN : 0));
+      if (lx1 > lx0) g.fillStyle(shade(OUTLINE)).fillRect(lx0, top, lx1 - lx0, LINE);
 
       const fillTop = top + TOP_H - 6;   // il riempimento parte un po' sotto la striscia: nessuna fessura
       if (fillTop < C.height) {
@@ -145,8 +156,10 @@ export class Terrain {
       const img = this.flanks[this.nFlank++];
       img.setTexture(key, frame).setVisible(true).setPosition(x, y).setTint(ambient);
       // ai bordi esterni del file ci sono pixel quasi trasparenti che di notte si vedono come una riga: si tagliano
-      if (key === 'ground_left') img.setCrop(3, 0, FLANK_W / S - 3, h / S);
-      else img.setCrop(0, 0, FLANK_W / S - 4, h / S);
+      // (anche la prima riga in cima all'angolo: fuori dal contorno ha pixel chiari appena visibili)
+      const cy = frame === 'cap' ? 1 : 0;
+      if (key === 'ground_left') img.setCrop(3, cy, FLANK_W / S - 3, h / S - cy);
+      else img.setCrop(0, cy, FLANK_W / S - 4, h / S - cy);
       y += h;
       frame = 'body';
       pieceH = BODY_H;

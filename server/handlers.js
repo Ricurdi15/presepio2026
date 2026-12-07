@@ -3,6 +3,10 @@ import jwt from 'jsonwebtoken';
 import { ObjectId } from 'mongodb';
 
 const USERNAME_RE = /^[A-Za-z0-9_-]{3,16}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Freno ai tentativi a raffica, per indirizzo di rete: [quanti, in quanti secondi].
+// Larghi apposta: da una stessa rete (casa, scuola, ufficio) possono giocare in tanti.
+const LIMITS = { register: [30, 3600], login: [40, 600] };
 const MAX_POINTS_PER_SEC = 250;   // soglia di plausibilita' (controllo grossolano, non e' anti-cheat vero)
 const DUMMY_HASH = bcrypt.hashSync('password-finta', 10);
 
@@ -35,6 +39,28 @@ function verifyHeader(header) {
   try { return jwt.verify(header.slice(7), secret(), { algorithms: ['HS256'] }); } catch { return null; }
 }
 
+function clientIp(req) {
+  const h = req.headers || {};
+  const fwd = String(h['x-real-ip'] || h['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.socket?.remoteAddress || 'sconosciuto';
+}
+
+/** true se da questo indirizzo sono arrivate troppe richieste di quel tipo. Se il controllo fallisce, lascia passare. */
+async function tooMany(db, req, action) {
+  const [max, windowSec] = LIMITS[action];
+  try {
+    const col = db.collection('attempts');
+    const key = `${action}:${clientIp(req)}`;
+    const since = new Date(Date.now() - windowSec * 1000);
+    if ((await col.countDocuments({ key, at: { $gt: since } })) >= max) return true;
+    await col.insertOne({ key, at: new Date() });
+  } catch (e) {
+    console.error(e);
+  }
+  return false;
+}
+const SLOW_DOWN = 'Troppi tentativi: riprova tra qualche minuto';
+
 function validateCreds(username, password) {
   if (typeof username !== 'string' || !USERNAME_RE.test(username)) {
     return 'Nome utente: 3-16 caratteri (lettere, numeri, _ e -)';
@@ -59,13 +85,18 @@ export function makeHandlers(getDb) {
   const register = safe(async (req, res) => {
     if (req.method !== 'POST') return send(res, 405, { error: 'Metodo non consentito' });
     const { username, password } = readBody(req);
+    const email = typeof readBody(req).email === 'string' ? readBody(req).email.trim() : '';
     const err = validateCreds(username, password);
     if (err) return send(res, 400, { error: err });
+    if (email.length > 254 || !EMAIL_RE.test(email)) return send(res, 400, { error: 'Indirizzo email non valido' });
 
     const db = await getDb();
+    if (await tooMany(db, req, 'register')) return send(res, 429, { error: SLOW_DOWN });
     const doc = {
       username,
       usernameLower: username.toLowerCase(),
+      email,
+      emailLower: email.toLowerCase(),
       passwordHash: await bcrypt.hash(password, 10),
       best: 0,
       bestAt: null,
@@ -74,7 +105,10 @@ export function makeHandlers(getDb) {
     try {
       doc._id = (await db.collection('users').insertOne(doc)).insertedId;
     } catch (e) {
-      if (e && e.code === 11000) return send(res, 409, { error: 'Nome utente gia in uso' });
+      if (e && e.code === 11000) {
+        const onEmail = Boolean(e.keyPattern?.emailLower) || /emailLower/.test(String(e.message));
+        return send(res, 409, { error: onEmail ? 'Email già registrata' : 'Nome utente già in uso' });
+      }
       throw e;
     }
     send(res, 201, { token: sign(doc), username, best: 0 });
@@ -87,6 +121,7 @@ export function makeHandlers(getDb) {
       return send(res, 400, { error: 'Dati mancanti' });
     }
     const db = await getDb();
+    if (await tooMany(db, req, 'login')) return send(res, 429, { error: SLOW_DOWN });
     const user = await db.collection('users').findOne({ usernameLower: username.trim().toLowerCase() });
     // si confronta sempre un hash, cosi' i tempi non rivelano se l'utente esiste
     const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);

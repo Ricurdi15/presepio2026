@@ -5,6 +5,7 @@ import { DebugGizmos } from '../debug';
 import { objectBox, overlapsAny, playerBoxes } from '../hitbox';
 import type { WorldObj } from '../hitbox';
 import { reportGame } from '../api';
+import { sfx } from '../sound';
 import { getSession } from '../session';
 import { Level, paceAtTime } from '../level';
 import type { Pace, Spawn } from '../level';
@@ -273,7 +274,9 @@ export class GameScene extends Phaser.Scene {
     this.gifts[i] = true;
     this.hud.setGift(i);
     this.hud.announce(x, y, CONFIG.gifts[i].name);
+    sfx.gift();
     if (!this.gifts.every(Boolean)) return;
+    sfx.allGifts();
 
     const G = CONFIG.gift;
     this.score += G.bonusPoints;
@@ -461,7 +464,9 @@ export class GameScene extends Phaser.Scene {
       }
       this.speed = paceAtTime(this.elapsed).speed * this.boostFactor();
 
-      this.handlePhysics(stepPlayer(this.pl, this.level, this.speed, dt, pressed, held));
+      const step = stepPlayer(this.pl, this.level, this.speed, dt, pressed, held);
+      if (step.jumped) sfx.jump();
+      this.handlePhysics(step);
       if (this.state === 'playing') this.stepObjects(dt);
       if (this.state === 'playing') {
         this.ensureLevel();

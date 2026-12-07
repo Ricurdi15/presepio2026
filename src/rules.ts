@@ -86,7 +86,7 @@ export function openRules(onClose?: () => void): void {
         <div style="font-weight:700;font-size:30px;letter-spacing:0.5px;">COME SI GIOCA</div>
         <button data-close aria-label="Chiudi" style="width:40px;height:40px;border:none;border-radius:20px;background:rgba(255,255,255,0.14);color:#fff;font:400 22px Arial,sans-serif;cursor:pointer;">✕</button>
       </div>
-      <div style="overflow-y:auto;padding:10px 20px 6px;font-weight:600;font-size:20px;line-height:1.3;color:#dfe4f5;-webkit-overflow-scrolling:touch;touch-action:pan-y;">${html()}</div>
+      <div data-rules-body style="overflow-y:auto;padding:10px 20px 6px;font-weight:600;font-size:20px;line-height:1.3;color:#dfe4f5;-webkit-overflow-scrolling:touch;touch-action:pan-y;">${html()}</div>
       <div style="padding:10px 20px 14px;border-top:1px solid rgba(255,255,255,0.12);text-align:center;">
         <button data-close style="font:700 24px ${UI_FONT_CSS};padding:10px 44px;border:none;border-radius:8px;background:${BTN_COLOR_CSS};color:#fff;cursor:pointer;">HO CAPITO</button>
       </div>

@@ -219,13 +219,18 @@ export class Level {
     }
   }
 
+  // (ONLY_STEPS: vedi in fondo al file)
   private pickHazard(p: Pace, grace: boolean): HazardId {
     const hz = CONFIG.level.hazards;
     const cand: { id: HazardId; weight: number }[] = [];
     for (const id of Object.keys(hz) as HazardId[]) {
       const cfg = hz[id];
-      if (p.d < cfg.minDifficulty) continue;
-      if (grace && id !== 'obstacles' && id !== 'platforms') continue;
+      if (ONLY_STEPS) {
+        if (!/^(step|stairs)/.test(id)) continue;
+      } else {
+        if (p.d < cfg.minDifficulty) continue;
+        if (grace && id !== 'obstacles' && id !== 'platforms') continue;
+      }
       let w = cfg.weight;
       if (id === this.last) w *= 0.4;                                   // meno ripetizioni
       if (id === 'stepUp' && this.genTop > 120) w *= 0.2;               // se sei gia' in alto, meno salite
@@ -369,3 +374,6 @@ export class Level {
     return list[0];
   }
 }
+
+// Solo in sviluppo: con ?steps nell'indirizzo il livello e' fatto di soli gradini (per controllarne il disegno).
+const ONLY_STEPS = import.meta.env.DEV && new URLSearchParams(location.search).has('steps');

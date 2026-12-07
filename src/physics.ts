@@ -14,7 +14,8 @@ export interface PlayerState {
 export interface StepResult {
   wall: boolean;      // ha urtato una parete (e' stato riportato sopra il blocco)
   platformHit: boolean; // ha urtato di fianco una piattaforma sospesa (la attraversa, ma e' un colpo)
-  fell: boolean;      // e' caduto in una buca
+  fell: boolean;
+  jumped: boolean;   // in questo passo e' partito un salto (per il suono)      // e' caduto in una buca
 }
 
 export function newPlayer(): PlayerState {
@@ -34,7 +35,7 @@ export function stepPlayer(
   const hw = L.wallHalfWidth;
   const fw = L.feetHalfWidth;
   const tol = L.stepTolerance;
-  const res: StepResult = { wall: false, platformHit: false, fell: false };
+  const res: StepResult = { wall: false, platformHit: false, fell: false, jumped: false };
 
   const prevX = p.x;
   p.x += speed * dt;
@@ -74,6 +75,7 @@ export function stepPlayer(
     p.grounded = false;
     p.coyote = 0;
     p.jumpBuf = 0;
+    res.jumped = true;
   }
 
   // 4. gravita': piu' tieni premuto, piu' sali. Se rilasci in salita la gravita' aumenta.

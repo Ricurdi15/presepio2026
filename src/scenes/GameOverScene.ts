@@ -4,8 +4,9 @@ import type { GameReport } from '../api';
 import { addBackdrop } from '../backdrop';
 import { leaderboard } from '../leaderboard';
 import { getSession } from '../session';
-import { BTN_COLOR_CSS, UI_FONT_CSS, addCredits, makeButton, roundBox, textStyle } from '../ui';
+import { BTN_COLOR_CSS, UI_FONT_CSS, addCredits, makeButton, makeGhostButton, textStyle } from '../ui';
 import { CARD_H, CARD_W, buildShareCard, canvasToBlob, downloadBlob, shareableFile } from '../shareCard';
+import { INSTAGRAM_TAG } from '../social';
 
 const CARD_TEX = 'share_card';
 const CARD_BTN = `font:700 22px ${UI_FONT_CSS};padding:11px 0;width:170px;border:none;border-radius:8px;background:${BTN_COLOR_CSS};color:#fff;cursor:pointer;`;
@@ -41,7 +42,7 @@ export class GameOverScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.closeViewer?.());
 
     // Con l'obiettivo raggiunto la cartolina occupa tutta la colonna sinistra e il resto va a destra;
-    // altrimenti a sinistra c'e' l'esito e a destra la classifica.
+    // altrimenti a sinistra ci sono l'esito e i tasti, a destra la classifica.
     const RX = CONFIG.width / 2 + 260;            // centro della colonna destra
     const LX = CONFIG.width / 2 - 320;            // centro della colonna sinistra
     const top = win ? 196 : 60;                   // y del titolo "CLASSIFICA"
@@ -58,10 +59,10 @@ export class GameOverScene extends Phaser.Scene {
       noteY = 138;
       void this.showCard(alive);
     } else {
-      this.add.text(LX, 270, 'HAI PERSO', textStyle(76, '#ff6b6b', { fontStyle: 'bold' })).setOrigin(0.5);
+      this.add.text(LX, 205, 'HAI PERSO', textStyle(76, '#ff6b6b', { fontStyle: 'bold' })).setOrigin(0.5);
       infoX = LX;
-      scoreY = 356;
-      noteY = 404;
+      scoreY = 285;
+      noteY = 333;
     }
     this.add
       .text(infoX, scoreY, `Punteggio: ${score}  (obiettivo: ${CONFIG.targetScore})`, textStyle(win ? 26 : 30))
@@ -94,12 +95,7 @@ export class GameOverScene extends Phaser.Scene {
     // ----- classifica -----
     this.add.text(RX - 220, top, 'CLASSIFICA', textStyle(win ? 34 : 44, '#ffffff', { fontStyle: 'bold' })).setOrigin(0, 0.5);
     // tasto per aprire la classifica completa
-    const allBtn = roundBox(this, RX + 220 - 82, top, 164, 36, 18);
-    allBtn.paint(0x1c2140, 0x8a90a8, 2);
-    this.add.text(RX + 220 - 82, top, 'VEDI TUTTA', textStyle(20, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
-    allBtn.zone.on('pointerover', () => allBtn.paint(0x2e3560, 0x8a90a8, 2));
-    allBtn.zone.on('pointerout', () => allBtn.paint(0x1c2140, 0x8a90a8, 2));
-    allBtn.zone.on('pointerup', () => this.openBoard());
+    makeGhostButton(this, RX + 220 - 90, top, 180, 44, 'VEDI TUTTA', () => this.openBoard());
     const loading = this.add.text(RX, top + 140, 'Caricamento...', textStyle(24, '#9aa5c4')).setOrigin(0.5);
 
     // la classifica si carica dopo il salvataggio, cosi' contiene gia' l'eventuale nuovo record
@@ -129,22 +125,28 @@ export class GameOverScene extends Phaser.Scene {
       void showBoard(report);
     });
 
-    // ----- riprova / menu -----
+    // ----- riprova / cambia personaggio / menu -----
+    // Tre tasti veri, larghi: RIPROVA sopra, gli altri due affiancati sotto. Per mezzo secondo non rispondono:
+    // chi stava ancora toccando lo schermo per saltare non deve far sparire la schermata per sbaglio.
+    const openedAt = performance.now();
+    const ready = (): boolean => !this.closeViewer && performance.now() - openedAt > 500;
     const retry = (): void => {
-      if (this.closeViewer) return;   // con la cartolina aperta a tutto schermo INVIO non fa ripartire
-      this.scene.start('Game', { name, character });
+      if (ready()) this.scene.start('Game', { name, character });
     };
-    makeButton(this, RX, 612, 300, 62, 'RIPROVA', retry);
-    const change = this.add
-      .text(RX - 16, 668, 'Cambia personaggio', textStyle(21, '#9aa5c4'))
-      .setOrigin(1, 0.5)
-      .setInteractive({ useHandCursor: true });
-    change.on('pointerdown', () => this.scene.start('Select', { name }));
-    const menu = this.add
-      .text(RX + 16, 668, 'Menu (cambia utente)', textStyle(21, '#9aa5c4'))
-      .setOrigin(0, 0.5)
-      .setInteractive({ useHandCursor: true });
-    menu.on('pointerdown', () => this.scene.start('Name'));
+    const BX = win ? RX : LX;          // centro del gruppo di tasti
+    const BY = win ? 600 : 455;        // y di RIPROVA
+    const BW = win ? 480 : 520;
+    const bigH = win ? 56 : 76;
+    const smallH = win ? 50 : 62;
+    const smallY = BY + bigH / 2 + 10 + smallH / 2;
+    const halfW = (BW - 12) / 2;
+    makeButton(this, BX, BY, BW, bigH, 'RIPROVA', retry);
+    makeGhostButton(this, BX - BW / 2 + halfW / 2, smallY, halfW, smallH, 'CAMBIA PERSONAGGIO', () => {
+      if (ready()) this.scene.start('Select', { name });
+    }, win ? 22 : 24);
+    makeGhostButton(this, BX + BW / 2 - halfW / 2, smallY, halfW, smallH, 'MENU PRINCIPALE', () => {
+      if (ready()) this.scene.start('Name');
+    }, win ? 22 : 24);
     this.input.keyboard?.on('keydown-ENTER', retry);
     addCredits(this);
   }
@@ -165,7 +167,9 @@ export class GameOverScene extends Phaser.Scene {
     // bordo chiaro sottile: stacca la cartolina dallo sfondo scuro
     this.add.rectangle(CX, CY, W + 6, H + 6, 0xffffff, 0.16);
     const card = this.add.image(CX, CY, CARD_TEX).setDisplaySize(W, H).setInteractive({ useHandCursor: true });
-    this.add.text(CX, CY + H / 2 + 100, 'Tocca l\'immagine per vederla a tutto schermo', textStyle(17, '#9aa5c4')).setOrigin(0.5);
+    this.add
+      .text(CX, CY + H / 2 + 97, `Condividila su Instagram e tagga @${INSTAGRAM_TAG}!`, textStyle(21, '#ffd54a', { fontStyle: 'bold' }))
+      .setOrigin(0.5);
     if (!blob) return;
     card.on('pointerup', () => this.openViewer(blob));
 
@@ -185,7 +189,7 @@ export class GameOverScene extends Phaser.Scene {
       if (!file) return;
       const who = player ? `${player} ha fatto` : 'Ho fatto';
       navigator
-        .share({ files: [file], title: 'Presepio 2026', text: `${who} ${score} punti a Presepio 2026!` })
+        .share({ files: [file], title: 'Presepio 2026', text: `${who} ${score} punti a Presepio 2026! @${INSTAGRAM_TAG}` })
         .catch(() => undefined);   // l'utente ha chiuso il menu: niente da fare
     });
   }

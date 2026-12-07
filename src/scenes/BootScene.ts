@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ASSET_FILES, CHARACTERS, CONFIG, KING_SHEET, assetUrl } from '../config';
 import { deadKey, getCharacter, loadSelected, runKey } from '../characters';
 import { openRules } from '../rules';
+import { openInstagram } from '../social';
 
 // Carica tutte le immagini, prepara le animazioni e genera l'ombra del personaggio.
 export class BootScene extends Phaser.Scene {
@@ -10,6 +11,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
+    this.showLoading();
     const K = KING_SHEET;
     for (const c of CHARACTERS) {
       this.load.spritesheet(runKey(c.id), assetUrl(c.run), { frameWidth: K.frameWidth, frameHeight: K.frameHeight });
@@ -42,6 +44,7 @@ export class BootScene extends Phaser.Scene {
       //   ?autostart&peek=1500               inquadra il livello 1500 pixel piu' avanti (per controllare la grafica)
       //   ?autostart&gifts=2                 parte con 2 dei tre doni gia' raccolti (con 3 scatta subito il premio)
       //   ?autostart&rules                   apre la schermata iniziale con il regolamento aperto
+      //   ?autostart&insta                   apre la schermata iniziale con la finestra di Instagram
       //   ?autostart&select                  apre la scelta del personaggio
       //   ?autostart&gameover&score=900&user=Mario   apre la schermata finale
       const q = new URLSearchParams(location.search);
@@ -60,11 +63,41 @@ export class BootScene extends Phaser.Scene {
       } else if (q.has('rules')) {
         this.scene.start('Name');
         openRules();
+        // ?rules=2 lo apre gia' scorso fino in fondo (per fare gli screenshot della seconda parte)
+        if (q.get('rules') === '2') document.querySelector('[data-rules-body]')?.scrollTo(0, 99999);
+      } else if (q.has('insta')) {
+        this.scene.start('Name');
+        openInstagram();
       } else if (q.has('select')) {
         this.scene.start('Select', { name: 'Test' });
       } else {
         this.scene.start('Game', { name: 'Test', character, score, t: Number(q.get('t')) || 0, peek: Number(q.get('peek')) || 0, gifts: Number(q.get('gifts')) || 0 });
       }
+    });
+  }
+
+  /** Barra di caricamento: su una rete lenta si vede subito che il gioco sta arrivando. */
+  private showLoading(): void {
+    document.getElementById('loading')?.remove();   // la scritta provvisoria della pagina
+    const W = CONFIG.width;
+    const H = CONFIG.height;
+    this.cameras.main.setBackgroundColor('#080c20');
+    const label = this.add
+      .text(W / 2, H / 2 - 44, 'Caricamento...', { fontFamily: 'Arial, sans-serif', fontSize: '30px', fontStyle: 'bold', color: '#c9d0e6' })
+      .setOrigin(0.5);
+    const BW = 460;
+    const BH = 18;
+    const bar = this.add.graphics();
+    const draw = (v: number): void => {
+      bar.clear();
+      bar.fillStyle(0x1c2140).fillRect(W / 2 - BW / 2, H / 2, BW, BH);
+      bar.fillStyle(0xffc94a).fillRect(W / 2 - BW / 2, H / 2, BW * Phaser.Math.Clamp(v, 0, 1), BH);
+    };
+    draw(0);
+    this.load.on('progress', draw);
+    this.load.once('complete', () => {
+      draw(1);
+      label.setText('Ci siamo quasi...');
     });
   }
 

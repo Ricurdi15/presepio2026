@@ -8,6 +8,7 @@ import { SelectScene } from './scenes/SelectScene';
 import { GameScene } from './scenes/GameScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { addFullscreenButton } from './fullscreen';
+import { initSound } from './sound';
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -22,3 +23,4 @@ new Phaser.Game({
 });
 
 addFullscreenButton();
+initSound();

@@ -51,6 +51,27 @@ export function makeButton(
   return box.zone;
 }
 
+/** Tasto secondario (scuro con il bordo chiaro): grande abbastanza da premerlo bene con il dito. */
+export function makeGhostButton(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  onClick: () => void,
+  size = 22,
+): Phaser.GameObjects.Zone {
+  const box = roundBox(scene, x, y, w, h, 8);
+  const idle = (): void => box.paint(0x1c2140, 0x8a90a8, 2);
+  idle();
+  scene.add.text(x, y, label, textStyle(size, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
+  box.zone.on('pointerover', () => box.paint(0x2e3560, 0xc9d0e6, 2));
+  box.zone.on('pointerout', idle);
+  box.zone.on('pointerdown', onClick);
+  return box.zone;
+}
+
 export interface RoundBox {
   zone: Phaser.GameObjects.Zone;   // area che riceve tocchi e clic
   /** Ridisegna il riquadro: colore di fondo e, se serve, bordo (colore e spessore). */
