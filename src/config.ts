@@ -136,7 +136,7 @@ export const CONFIG = {
     // Da quale punto della progressione (0..1, lo stesso numero "diff" che si vede in sviluppo) puo' comparire
     // il primo, il secondo e il terzo dono: l'ultimo solo quando il gioco e' ormai al massimo.
     // Ogni dono compare UNA volta sola: se lo manchi e' perso per quella partita.
-    appearAt: [0.35, 0.62, 0.88],
+    appearAt: [0.35, 0.62, 0.8],
     candidateSeconds: 3,     // ogni quanto il livello propone un punto adatto a ospitare un dono
     bonusPoints: 400,        // premio quando li hai tutti e tre
     boostSeconds: 10,        // durata di velocita' extra + invulnerabilita'
@@ -160,11 +160,15 @@ export const CONFIG = {
     maxSpeed: 1900,          // px/s al massimo: a questa velocita' vedi un ostacolo ~0.55 s prima di raggiungerlo
     graceSeconds: 2,         // all'inizio solo tratti sicuri, niente pericoli
     // secondi di terreno piano tra un pezzo di livello e il successivo
-    restSeconds: { start: 0.9, end: 0.3 },
+    // Curva: coppie [progressione, secondi]. Dal secondo dono (62%) in poi le distanze restano piu' larghe
+    // e tornano strettissime solo alla fine, quando la velocita' e' al massimo.
+    restSeconds: [[0, 0.9], [0.55, 0.46], [0.9, 0.4], [1, 0.3]] as [number, number][],
     // secondi tra uno "slot" di oggetti/ostacoli e il successivo nei tratti piani
     // (un salto corto dura ~0.4-0.5 s: a 0.42 gli ostacoli non si saltano piu' sempre uno per uno,
     //  a volte serve un salto lungo che ne scavalca due)
-    slotSeconds: { start: 0.95, end: 0.42 },
+    slotSeconds: [[0, 0.95], [0.55, 0.56], [0.9, 0.5], [1, 0.42]] as [number, number][],
+    // nella fase delle serie da tre nemici, dopo un nemico il successivo arriva un po' piu' lontano
+    runSpacing: 1.12,
     // dopo questo numero di ostacoli di fila c'e' sempre una pausa (uno spazio vuoto lungo breatherSeconds):
     // un errore di tempismo non deve trascinarsi su tutta la serie
     // (2 di fila fino a `from` della progressione, poi 3)

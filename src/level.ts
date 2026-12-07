@@ -4,6 +4,19 @@ import { CONFIG } from './config';
 import type { HazardId, ObstacleDef, PickupDef } from './config';
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** Valore di una curva fatta di coppie [progressione, valore], con passaggi graduali tra una coppia e l'altra. */
+function curve(points: [number, number][], d: number): number {
+  if (d <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [d1, v1] = points[i];
+    if (d <= d1) {
+      const [d0, v0] = points[i - 1];
+      return lerp(v0, v1, (d - d0) / (d1 - d0));
+    }
+  }
+  return points[points.length - 1][1];
+}
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 const randInt = (a: number, b: number): number => Math.floor(rand(a, b + 1));
 
@@ -164,7 +177,7 @@ export class Level {
     this.last = id;
 
     // terreno piano prima di ogni pezzo: lo spazio per prendere la rincorsa
-    const rest = lerp(D.restSeconds.start, D.restSeconds.end, p.k) * p.speed * rand(0.85, 1.25);
+    const rest = curve(D.restSeconds, p.d) * p.speed * rand(0.85, 1.25);
 
     switch (id) {
       case 'obstacles': {
@@ -267,7 +280,7 @@ export class Level {
     const b = seg.x1 - margin;
     if (b - a < 80) return;
 
-    const spacing = p.speed * lerp(D.slotSeconds.start, D.slotSeconds.end, p.k);
+    const spacing = p.speed * curve(D.slotSeconds, p.d);
     const pObs = !withObstacles ? 0 : ONLY_RUNS ? 1 : lerp(D.obstacleChance.start, D.obstacleChance.end, p.k);
     const pPick = lerp(D.pickupChance.start, D.pickupChance.end, p.k);
     const avail = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d);
@@ -319,7 +332,7 @@ export class Level {
         run = 0;
         runXs = [];
       }
-      x += spacing * rand(0.85, 1.15);
+      x += spacing * rand(0.85, 1.15) * (run > 0 && maxRun >= 3 ? D.runSpacing : 1);
     }
   }
 
@@ -361,7 +374,7 @@ export class Level {
         if (ob) out.push({ kind: 'obstacle', wx: x + w / 2, z: seg.top, obstacle: ob });
       }
 
-      x += w + p.speed * rand(0.2, 0.3);
+      x += w + p.speed * rand(0.28, 0.4);   // spazio tra due piattaforme (e tra i nemici che hanno sotto)
       h = Math.min(H.max, Math.max(H.min, h + rand(-20, 25)));
     }
   }
