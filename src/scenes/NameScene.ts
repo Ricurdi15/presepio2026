@@ -6,6 +6,7 @@ import { addBackdrop } from '../backdrop';
 import { BTN_COLOR_CSS, UI_FONT_CSS as FONT_CSS, addCredits, makeButton, makeGhostButton, roundBox, textStyle } from '../ui';
 import { forgetRulesSeen, openRules, rulesSeen } from '../rules';
 import { openInstagram } from '../social';
+import { openPrivacy } from '../privacy';
 
 const FIELD =
   `width:100%;box-sizing:border-box;font:600 26px ${FONT_CSS};padding:8px 12px;border:none;border-radius:8px;outline:none;text-align:center;background:rgba(255,255,255,0.94);color:#14172a;`;
@@ -98,8 +99,9 @@ export class NameScene extends Phaser.Scene {
              <input name="rp" type="password" maxlength="72" placeholder="Password" autocomplete="new-password" style="${FIELD}flex:1;min-width:0;width:0;">
              <input name="rc" type="password" maxlength="72" placeholder="Conferma password" autocomplete="new-password" style="${FIELD}flex:1;min-width:0;width:0;">
            </div>
+           <div style="${NOTE}">Registrandoti accetti l'<a name="privacy" href="#" style="color:#ffd54a;text-decoration:underline;">informativa sulla privacy</a></div>
            <button name="register" style="${BTN}">REGISTRATI</button>
-           <div style="display:flex;"><button name="toLogin" style="${ALT}">HO GIÀ UN ACCOUNT: ACCEDI</button></div>
+           <div style="display:flex;"><button name="toLogin" style="${ALT}padding:5px 6px;font-size:19px;">HO GIÀ UN ACCOUNT: ACCEDI</button></div>
          </div>
          <div name="msg" style="min-height:22px;color:#ff8a8a;text-align:center;font:600 19px ${FONT_CSS};line-height:22px;"></div>
        </div>`,
@@ -130,6 +132,10 @@ export class NameScene extends Phaser.Scene {
     };
     q<HTMLButtonElement>('toReg').addEventListener('click', () => showMode(true));
     q<HTMLButtonElement>('toLogin').addEventListener('click', () => showMode(false));
+    q<HTMLAnchorElement>('privacy').addEventListener('click', (e) => {
+      e.preventDefault();
+      openPrivacy();
+    });
 
     // dopo accesso/registrazione la schermata si ricarica con "Ciao, nome" e il tasto START (che porta alla scelta del Re)
     const run = async (fn: () => Promise<unknown>): Promise<void> => {

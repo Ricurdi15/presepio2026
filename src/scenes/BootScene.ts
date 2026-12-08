@@ -3,6 +3,7 @@ import { ASSET_FILES, CHARACTERS, CONFIG, KING_SHEET, assetUrl } from '../config
 import { deadKey, getCharacter, loadSelected, runKey } from '../characters';
 import { openRules } from '../rules';
 import { openInstagram } from '../social';
+import { openPrivacy } from '../privacy';
 
 // Carica tutte le immagini, prepara le animazioni e genera l'ombra del personaggio.
 export class BootScene extends Phaser.Scene {
@@ -65,6 +66,9 @@ export class BootScene extends Phaser.Scene {
         openRules();
         // ?rules=2 lo apre gia' scorso fino in fondo (per fare gli screenshot della seconda parte)
         if (q.get('rules') === '2') document.querySelector('[data-rules-body]')?.scrollTo(0, 99999);
+      } else if (q.has('privacy')) {
+        this.scene.start('Name');
+        openPrivacy();
       } else if (q.has('insta')) {
         this.scene.start('Name');
         openInstagram();
