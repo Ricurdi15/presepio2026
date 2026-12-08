@@ -1,6 +1,6 @@
 // Generatore del livello (terreno + piattaforme + oggetti). Nessuna dipendenza da Phaser:
 // si puo' testare da solo. Tutto in coordinate del mondo (x = px, z = altezza dalla linea base).
-import { CONFIG } from './config';
+import { CONFIG, VIEW } from './config';
 import type { HazardId, ObstacleDef, PickupDef } from './config';
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -56,7 +56,7 @@ export function paceAtTime(t: number): Pace {
   const sprint = Math.min(1, Math.max(0, (d - F.from) / (1 - F.from)));
   const over = Math.max(0, t - D.rampSeconds);
   const speed = lerp(D.startSpeed, D.maxSpeed, Math.pow(d, D.speedCurve)) + F.extra * sprint + D.overtime.speedPerSecond * over;
-  return { t, d, k, over, speed };
+  return { t, d, k, over, speed: speed * SPEED_SCALE };
 }
 
 export class Level {
@@ -315,7 +315,7 @@ export class Level {
           // Il nemico che carica parte quando entra nello schermo e corre incontro al player: lo incontra
           // prima del punto in cui e' stato messo (di `travel` px). Attorno a quel punto serve terreno piano e
           // libero: se serve lo si sposta piu' avanti, lasciando vuoto lo spazio prima; se il tratto non basta, niente.
-          const seen = CONFIG.width - CONFIG.playerX + 60;
+          const seen = VIEW.right - CONFIG.playerX + 60;   // distanza a cui entra in vista con la telecamera lontana
           const travel = (ob.fly.speed * seen) / (p.speed + ob.fly.speed);
           const at = Math.max(x, lastObs + spacing * 1.4 + travel, seg.x0 + margin + 200 + travel);
           if (at < b) {
@@ -453,3 +453,7 @@ const ONLY_RUNS = import.meta.env.DEV && new URLSearchParams(location.search).ha
 // Con ?ram il nemico che carica viene scelto ogni volta che c'e' lo spazio per metterlo.
 const ONLY_RAM = import.meta.env.DEV && new URLSearchParams(location.search).has('ram');
 const ONLY_STEPS = import.meta.env.DEV && new URLSearchParams(location.search).has('steps');
+
+// Con ?speed=0.75 tutte le velocita' sono moltiplicate per quel numero (i tempi tra gli ostacoli restano uguali):
+// serve a provare quanto si vede nitido il gioco a velocita' piu' basse.
+const SPEED_SCALE = (import.meta.env.DEV && Number(new URLSearchParams(location.search).get('speed'))) || 1;

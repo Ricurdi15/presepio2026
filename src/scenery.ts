@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG } from './config';
+import { CONFIG, SNAP_PIXELS } from './config';
 
 // Paesaggio di sfondo, in tre strati che scorrono a velocita' diverse (piu' lontano = piu' lento):
 // montagne alte che compaiono ogni tanto, colline medie, colline basse vicine.
@@ -73,7 +73,10 @@ export class Scenery {
   }
 
   update(worldX: number): void {
-    for (const l of this.layers) l.sprite.tilePositionX = (worldX * l.parallax) % TW;
+    for (const l of this.layers) {
+      const x = (worldX * l.parallax) % TW;
+      l.sprite.tilePositionX = SNAP_PIXELS ? Math.round(x) : x;
+    }
   }
 
   setTint(color: number): void {

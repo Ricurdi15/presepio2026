@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG, KING_SHEET } from '../config';
+import { CAMERA_ZOOM, CONFIG, KING_SHEET, SNAP_PIXELS, VIEW } from '../config';
 import { deadKey, getCharacter, loadSelected, runKey } from '../characters';
 import { DebugGizmos } from '../debug';
 import { objectBox, overlapsAny, playerBoxes } from '../hitbox';
@@ -60,6 +60,11 @@ export class GameScene extends Phaser.Scene {
   private terrain!: Terrain;
   private water!: Water;
   private hud!: Hud;
+  // Tre telecamere, una sopra l'altra: lo sfondo (cielo e colline), il mondo (l'unica che si allontana in velocita')
+  // e le scritte. Ogni cosa disegnata va a una sola delle tre, in base alla sua profondita' (vedi sortCameras).
+  private worldCam!: Phaser.Cameras.Scene2D.Camera;
+  private hudCam!: Phaser.Cameras.Scene2D.Camera;
+  private zoom = 1;
   private gizmos!: DebugGizmos;
 
   private keys!: Keys;
@@ -125,6 +130,13 @@ export class GameScene extends Phaser.Scene {
 
     // ---------- HUD: vite a sinistra, punteggio a destra ----------
     this.hud = new Hud(this);
+    const C0 = CONFIG;
+    this.worldCam = this.cameras.add(0, 0, C0.width, C0.height);
+    this.worldCam.setOrigin(C0.playerX / C0.width, C0.level.baselineY / C0.height);   // punto fermo: i piedi del personaggio
+    this.hudCam = this.cameras.add(0, 0, C0.width, C0.height);
+    this.zoom = this.zoomTarget();   // (se si parte gia' veloci, in prova, la telecamera e' subito al suo posto)
+    this.worldCam.setZoom(this.zoom);
+    this.sortCameras();
     if (this.startScore > 0) {
       this.score = this.startScore;
       this.hud.setScore(this.score, false);
@@ -369,7 +381,8 @@ export class GameScene extends Phaser.Scene {
   private stepObjects(dt: number): void {
     const C = CONFIG;
     const pBoxes = playerBoxes(this.pl.x, this.pl.z);
-    const screenRight = this.pl.x + C.width - C.playerX;
+    // bordo destro di cio' che si vede adesso (piu' lontano quando la telecamera e' arretrata)
+    const screenRight = this.pl.x + (C.width - C.playerX) / this.zoom;
     for (let i = this.objects.length - 1; i >= 0; i--) {
       const o = this.objects[i];
       // nemici volanti: da quando entrano nello schermo vengono incontro al player ondeggiando
@@ -382,12 +395,12 @@ export class GameScene extends Phaser.Scene {
       if (!o.done && overlapsAny(pBoxes, objectBox(o))) {
         if (o.kind === 'pickup') {
           if (o.gift !== undefined) {
-            this.collectGift(o.gift, o.s.x, o.s.y - o.s.displayHeight);
+            this.collectGift(o.gift, this.screenX(o.s.x), this.screenY(o.s.y - o.s.displayHeight));
           } else {
             this.score += o.points;
             this.hud.setScore(this.score);
             this.checkTarget();
-            this.hud.popup(o.s.x, o.s.y - o.s.displayHeight, o.points);
+            this.hud.popup(this.screenX(o.s.x), this.screenY(o.s.y - o.s.displayHeight), o.points);
           }
           o.s.destroy();
           o.glow?.destroy();
@@ -400,12 +413,42 @@ export class GameScene extends Phaser.Scene {
           if (this.state !== 'playing') return;
         }
       }
-      if (o.wx - this.pl.x + C.playerX < -150) {
+      if (o.wx - this.pl.x + C.playerX < VIEW.left - 150) {
         this.giftGone(o);
         o.s.destroy();
         o.glow?.destroy();
         this.objects.splice(i, 1);
       }
+    }
+  }
+
+  /** Quanto deve essere lontana la telecamera alla velocita' attuale (1 = vicina, CAMERA_ZOOM.min = al massimo). */
+  private zoomTarget(): number {
+    const Z = CAMERA_ZOOM;
+    return Phaser.Math.Linear(1, Z.min, Phaser.Math.Clamp((this.speed - Z.from) / (Z.full - Z.from), 0, 1));
+  }
+
+  /** Da un punto del mondo (coordinate a telecamera vicina) a dove si vede davvero sullo schermo. */
+  private screenX(x: number): number {
+    return CONFIG.playerX + (x - CONFIG.playerX) * this.zoom;
+  }
+
+  private screenY(y: number): number {
+    return CONFIG.level.baselineY + (y - CONFIG.level.baselineY) * this.zoom;
+  }
+
+  /**
+   * Assegna ogni cosa disegnata a una sola telecamera, in base alla profondita': sfondo (cielo e colline, fino a
+   * -200), scritte (da 1000 in su), mondo (tutto il resto, compresi i riquadri di prova a 2000).
+   */
+  private sortCameras(): void {
+    const bg = this.cameras.main.id;
+    const world = this.worldCam.id;
+    const hud = this.hudCam.id;
+    for (const o of this.children.list) {
+      const d = (o as unknown as { depth: number }).depth;
+      const mine = d <= -200 ? bg : d >= 1000 && d !== 2000 ? hud : world;
+      o.cameraFilter = (bg | world | hud) & ~mine;
     }
   }
 
@@ -482,13 +525,21 @@ export class GameScene extends Phaser.Scene {
   private render(dt: number): void {
     const C = CONFIG;
     const L = C.level;
-    const off = C.playerX - this.pl.x - this.peek;   // schermo = mondo + off
+    // telecamera: si allontana piano man mano che la velocita' sale
+    this.zoom += (this.zoomTarget() - this.zoom) * Math.min(1, dt * 3);
+    this.worldCam.setZoom(this.zoom);
+    this.sortCameras();
+
+    const rawOff = C.playerX - this.pl.x - this.peek;
+    const off = SNAP_PIXELS ? Math.round(rawOff) : rawOff;   // schermo = mondo + off
 
     if (this.sky.set(this.nightAmount())) this.applyAmbient();
 
     this.scenery.update(this.pl.x + this.peek);
     this.water.update(dt, this.pl.x + this.peek, this.sky.backAmbient);
-    this.terrain.draw(this.level, off, this.sky.ambient, (c) => this.sky.shade(c));
+    const K = CONFIG.calmTerrain;
+    const calm = K.max * Phaser.Math.Clamp((this.speed - K.from) / (K.full - K.from), 0, 1);
+    this.terrain.draw(this.level, off, this.sky.ambient, (c) => this.sky.shade(c), calm);
 
     this.glowT += dt;
     for (const o of this.objects) {

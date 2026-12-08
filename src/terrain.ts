@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG } from './config';
+import { CONFIG, VIEW } from './config';
 import type { Level, Surface } from './level';
 
 // Disegna il terreno con i pezzi illustrati: striscia di superficie e riempimento che si ripetono,
@@ -22,6 +22,7 @@ const GREEN = 0xa9b07e;
 const SAND = 0xd3c7a0;
 const OUTLINE = 0x5a483b;
 const TILE = 512;              // lato delle trame ripetute
+const GRASS_MARKS = 48;        // i trattini dell'erba stanno entro questa altezza dal bordo superiore
 const TRIM = 2;                // righe scartate in cima alla striscia di superficie (vedi draw)
 
 /** Scorrimento di una trama riportato tra 0 e la sua larghezza (stesso disegno, numeri piccoli). */
@@ -52,8 +53,11 @@ export class Terrain {
     }
   }
 
-  /** off: schermo = mondo + off. ambient = tinta della luce; shade = la stessa luce applicata a un colore. */
-  draw(level: Level, off: number, ambient: number, shade: Shade): void {
+  /**
+   * off: schermo = mondo + off. ambient = tinta della luce; shade = la stessa luce applicata a un colore.
+   * calm (0..1): quanto attenuare i dettagli fini di erba e sabbia (serve ad alta velocita': vedi calmTerrain in config).
+   */
+  draw(level: Level, off: number, ambient: number, shade: Shade, calm = 0): void {
     const C = CONFIG;
     const L = C.level;
     this.nTop = this.nFill = this.nFlank = 0;
@@ -67,8 +71,8 @@ export class Terrain {
       // pareti: il fianco si vede dove il terreno finisce su una buca o su un tratto piu' basso
       const prev = neighbour(ground, s, 'left');
       const next = neighbour(ground, s, 'right');
-      const leftTo = prev ? (prev.top < s.top - 0.5 ? L.baselineY - prev.top : null) : C.height;
-      const rightTo = next ? (next.top < s.top - 0.5 ? L.baselineY - next.top : null) : C.height;
+      const leftTo = prev ? (prev.top < s.top - 0.5 ? L.baselineY - prev.top : null) : VIEW.bottom;
+      const rightTo = next ? (next.top < s.top - 0.5 ? L.baselineY - next.top : null) : VIEW.bottom;
 
       // Il disegno del fianco ha zone trasparenti (bordo frastagliato): dietro non deve esserci la trama
       // di questo tratto, altrimenti il colore riempie la trasparenza. Quindi dove c'e' un fianco la trama
@@ -76,18 +80,18 @@ export class Terrain {
       const IN = FLANK_W - OVERLAP;
       const inL = leftTo !== null ? IN : prev && prev.top > s.top + 0.5 ? -WALL_IN : 0;
       const inR = rightTo !== null ? IN : next && next.top > s.top + 0.5 ? -WALL_IN : 0;
-      const sx0 = Math.max(-FLANK_W, s.x0 + off + inL);
-      const sx1 = Math.min(C.width + FLANK_W, s.x1 + off - inR);
+      const sx0 = Math.max(VIEW.left - FLANK_W, s.x0 + off + inL);
+      const sx1 = Math.min(VIEW.right + FLANK_W, s.x1 + off - inR);
       if (leftTo !== null) this.flank('ground_left', s.x0 + off, top, leftTo, ambient);
       if (rightTo !== null) this.flank('ground_right', s.x1 + off - FLANK_W, top, rightTo, ambient);
       // gradino: sotto il fianco (che arriva solo fino al tratto piu' basso) il riempimento prosegue,
       // e una linea scura continua il bordo del muro dentro l'erba del tratto basso
       for (const [to, x] of [[leftTo, s.x0 + off + WALL_IN], [rightTo, s.x1 + off - IN]] as const) {
-        if (to === null || to >= C.height || x > C.width || x + IN < 0) continue;
+        if (to === null || to >= VIEW.bottom || x > VIEW.right || x + IN < VIEW.left) continue;
         const f = this.tile(this.fills, this.nFill++, 'ground_fill', -52);
         // parte un po' piu' su, nascosta dietro il fianco: la prima riga di una trama puo' uscire piu' chiara
         const fy = to - 4;
-        f.setPosition(x, fy).setSize((IN - WALL_IN) / S, (C.height - fy) / S).setTint(ambient);
+        f.setPosition(x, fy).setSize((IN - WALL_IN) / S, (VIEW.bottom - fy) / S).setTint(ambient);
         f.tilePositionX = wrap((x - off) / S);
         f.tilePositionY = wrap(fy / S);
         // la linea prosegue esattamente sotto il contorno del muro disegnato nel fianco
@@ -106,14 +110,22 @@ export class Terrain {
 
       // Contorno scuro sul bordo superiore: nel disegno l'erba finisce "tagliata" senza linea, mentre gli angoli
       // dei fianchi ce l'hanno. La linea va da un angolo all'altro (o fino al muro del vicino piu' alto).
-      const lx0 = Math.max(-10, s.x0 + off + (leftTo !== null ? CORNER : prev && prev.top > s.top + 0.5 ? -WALL_IN : 0));
-      const lx1 = Math.min(C.width + 10, s.x1 + off - (rightTo !== null ? CORNER : next && next.top > s.top + 0.5 ? -WALL_IN : 0));
+      const lx0 = Math.max(VIEW.left - 10, s.x0 + off + (leftTo !== null ? CORNER : prev && prev.top > s.top + 0.5 ? -WALL_IN : 0));
+      const lx1 = Math.min(VIEW.right + 10, s.x1 + off - (rightTo !== null ? CORNER : next && next.top > s.top + 0.5 ? -WALL_IN : 0));
       if (lx1 > lx0) g.fillStyle(shade(OUTLINE)).fillRect(lx0, top, lx1 - lx0, LINE);
 
+      // In velocita': una velatura dello stesso colore di fondo copre i trattini dell'erba e le crepe della sabbia
+      // (non il contorno in cima ne' il bordo ondulato tra erba e sabbia, che restano netti).
+      if (calm > 0.01) {
+        g.fillStyle(shade(GREEN), calm).fillRect(sx0, top + LINE, sx1 - sx0, GRASS_MARKS - LINE);
+        const sandTop = top + TOP_H - 2;
+        if (sandTop < VIEW.bottom) g.fillStyle(shade(SAND), calm).fillRect(sx0, sandTop, sx1 - sx0, VIEW.bottom - sandTop);
+      }
+
       const fillTop = top + TOP_H - 6;   // il riempimento parte un po' sotto la striscia: nessuna fessura
-      if (fillTop < C.height) {
+      if (fillTop < VIEW.bottom) {
         const f = this.tile(this.fills, this.nFill++, 'ground_fill', -52);
-        f.setPosition(sx0, fillTop).setSize((sx1 - sx0) / S, (C.height - fillTop) / S).setTint(ambient);
+        f.setPosition(sx0, fillTop).setSize((sx1 - sx0) / S, (VIEW.bottom - fillTop) / S).setTint(ambient);
         f.tilePositionX = wrap(worldLeft / S);
         f.tilePositionY = wrap(fillTop / S);   // agganciata allo schermo in verticale: tratti vicini combaciano
       }
@@ -128,7 +140,7 @@ export class Terrain {
     for (const p of level.platforms) {
       const x = p.x0 + off;
       const w = p.x1 - p.x0;
-      if (x + w < -10 || x > C.width + 10) continue;
+      if (x + w < VIEW.left - 10 || x > VIEW.right + 10) continue;
       const y = L.baselineY - p.top;
       g.fillStyle(shade(OUTLINE)).fillRoundedRect(x, y, w, T, 7);
       g.fillStyle(shade(SAND)).fillRoundedRect(x + 3, y + 3, w - 6, T - 6, 4);
@@ -143,13 +155,15 @@ export class Terrain {
 
   /** Fianco da yTop a yBottom (coordinate schermo): angolo con l'erba in cima, poi il muro ripetuto. */
   private flank(key: string, x: number, yTop: number, yBottom: number, ambient: number): void {
-    if (x > CONFIG.width || x + FLANK_W < 0) return;
-    const yEnd = Math.min(yBottom, CONFIG.height);
+    if (x > VIEW.right || x + FLANK_W < VIEW.left) return;
+    const yEnd = Math.min(yBottom, VIEW.bottom);
     let y = yTop;
     let frame = 'cap';
     let pieceH = CAP_H;
     while (y < yEnd - 0.5) {
-      const h = Math.min(pieceH, yEnd - y);
+      // l'angolo con l'erba si disegna sempre intero, anche se il gradino e' piu' basso di lui: tagliarlo a meta'
+      // lasciava l'erba mozzata con un riquadro di sabbia sotto
+      const h = frame === 'cap' ? pieceH : Math.min(pieceH, yEnd - y);
       if (this.nFlank >= this.flanks.length) {
         this.flanks.push(this.scene.add.image(0, 0, key, frame).setOrigin(0).setScale(S).setDepth(-50));
       }

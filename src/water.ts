@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CONFIG } from './config';
+import { CONFIG, SNAP_PIXELS, VIEW } from './config';
 
 // Acqua in fondo alle buche. E' una fascia larga quanto lo schermo, disegnata DIETRO il terreno:
 // si vede solo dove il terreno manca. Due strati della stessa trama a onde scorrono a velocita'
@@ -76,11 +76,12 @@ export class Water {
 
   constructor(scene: Phaser.Scene) {
     makeTexture(scene);
-    const W = CONFIG.width;
+    const X = Math.floor(VIEW.left);            // copre tutta la zona visibile con la telecamera lontana
+    const W = Math.ceil(VIEW.right) - X;
     this.baseY = CONFIG.level.baselineY + SURFACE - CREST;
     // dietro al terreno (che sta a -52..-48) e davanti a cielo e colline
-    this.back = scene.add.tileSprite(0, this.baseY, W, TH - 8, TEX).setOrigin(0).setDepth(-61);
-    this.front = scene.add.tileSprite(0, this.baseY + 12, W, TH - 8, TEX).setOrigin(0).setDepth(-60).setAlpha(0.6);
+    this.back = scene.add.tileSprite(X, this.baseY, W, TH - 8, TEX).setOrigin(0).setDepth(-61);
+    this.front = scene.add.tileSprite(X, this.baseY + 12, W, TH - 8, TEX).setOrigin(0).setDepth(-60).setAlpha(0.6);
   }
 
   /** worldX = posizione del giocatore nel mondo: l'acqua resta "attaccata" al terreno mentre si corre. */
@@ -89,8 +90,9 @@ export class Water {
     const t = this.t;
     // riportato dentro la larghezza della trama: numeri piccoli, niente sgranature sui telefoni
     const wrap = (v: number): number => ((v % TW) + TW) % TW;
-    this.back.tilePositionX = wrap(worldX - t * 26);
-    this.front.tilePositionX = wrap(worldX + 190 + t * 44);
+    const snap = (v: number): number => (SNAP_PIXELS ? Math.round(v) : v);
+    this.back.tilePositionX = snap(wrap(worldX - t * 26));
+    this.front.tilePositionX = snap(wrap(worldX + 190 + t * 44));
     this.back.y = this.baseY + 3 * Math.sin(t * 1.7);
     this.front.y = this.baseY + 12 + 4 * Math.sin(t * 1.3 + 1.6);
     this.back.setTint(ambient);

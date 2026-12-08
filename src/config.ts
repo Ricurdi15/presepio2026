@@ -128,6 +128,14 @@ const hazards: Record<HazardId, HazardCfg> = {
   islandPit: { weight: 1.2, minDifficulty: 0.15 },   // buca larga con una piattaforma "isola" in mezzo
 };
 
+/** Numero letto dall'indirizzo della pagina (es. ?zoom=0.72), solo se sta tra min e max; altrimenti niente. */
+function urlNumber(name: string, min: number, max: number): number | null {
+  if (typeof location === 'undefined') return null;
+  const raw = new URLSearchParams(location.search).get(name);
+  const v = raw === null || raw === '' ? NaN : Number(raw);
+  return Number.isFinite(v) && v >= min && v <= max ? v : null;
+}
+
 export const CONFIG = {
   width: 1520,              // piu' largo del 16:9: riempie meglio lo schermo dei telefoni in orizzontale
   height: 720,
@@ -211,6 +219,13 @@ export const CONFIG = {
     islandPx: [170, 300] as [number, number],   // larghezza min/max della piattaforma "isola" tra due buche
   },
 
+  // --- leggibilita' in velocita' (prova: di norma spenta) ---
+  // Quando si corre forte, i trattini dell'erba e le crepe della sabbia passano decine di pixel a fotogramma e
+  // diventano uno sfarfallio che stanca gli occhi. Tra `from` e `full` px/s vengono attenuati fino a `max`
+  // (0 = restano come sono, 1 = spariscono del tutto). Nemici, stelle e contorni del terreno restano nitidi.
+  // Si prova aggiungendo ?calm=0.85 all'indirizzo (anche online); per averla sempre, metti il numero qui in `max`.
+  calmTerrain: { from: 1000, full: 1700, max: urlNumber('calm', 0, 1) ?? 0 },
+
   // --- livello ---
   level: {
     baselineY: 580,          // y dello schermo che corrisponde a z = 0
@@ -262,6 +277,25 @@ export const CONFIG = {
   gifts,
   obstacles,
 };
+
+// Telecamera che si allontana in velocita' (prova: di norma ferma). Tra `from` e `full` px/s il mondo (terreno,
+// acqua, nemici, personaggio) si rimpicciolisce fino a `min` (1 = nessun effetto). Tutto si sposta di meno pixel
+// a fotogramma, quindi a 60 Hz la scia e' piu' corta, e si vede piu' lontano. Cielo, colline e scritte non cambiano.
+// Il punto fermo e' ai piedi del personaggio (playerX, baselineY).
+// Si prova aggiungendo ?zoom=0.72 all'indirizzo (anche online); per averla sempre, metti il numero qui in `min`.
+export const CAMERA_ZOOM = { from: 900, full: 2130, min: urlNumber('zoom', 0.3, 1) ?? 1 };
+
+/** Zona di mondo (in coordinate dello schermo non rimpicciolito) che puo' diventare visibile con la telecamera al massimo. */
+export const VIEW = {
+  left: CONFIG.playerX - CONFIG.playerX / CAMERA_ZOOM.min,
+  right: CONFIG.playerX + (CONFIG.width - CONFIG.playerX) / CAMERA_ZOOM.min,
+  bottom: CONFIG.level.baselineY + (CONFIG.height - CONFIG.level.baselineY) / CAMERA_ZOOM.min,
+};
+
+// Scorrimento a pixel interi (prova: di norma spento): il mondo si sposta sempre di un numero intero di pixel, cosi'
+// le immagini non vengono ricampionate "a meta' pixel" in modo diverso a ogni fotogramma.
+// Si prova aggiungendo ?snap all'indirizzo (anche online).
+export const SNAP_PIXELS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('snap');
 
 // Gizmo di sviluppo. 'enabled' e' true solo con `npm run dev` e si spegne da solo nella build.
 // Metti enabled: false per disattivarli del tutto, oppure spegni le singole voci.
