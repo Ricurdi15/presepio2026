@@ -35,6 +35,9 @@ export interface ObstacleDef {
   weight: number;        // frequenza relativa
   // nemico volante: quota di volo sopra il suolo, velocita' verso il player (px/s), ondeggiamento su e giu'
   fly?: { z: number; speed: number; bobAmp: number; bobPeriod: number };
+  // nemico che carica: corre a terra verso il player (usa fly con quota 0). Compare solo nei tratti piani
+  // lunghi e lontano dagli altri nemici (vedi decorate in level.ts)
+  runner?: boolean;
 }
 
 /** Personaggio giocabile. Le texture si chiamano king_<id>_run e king_<id>_dead. */
@@ -92,6 +95,10 @@ const obstacles: ObstacleDef[] = [
   { key: 'enemy_chicken', path: '/assets/enemy_chicken.png', sheet: { frameWidth: 79, frameHeight: 66, frames: 4, fps: 10 },
     width: 62, height: 52, hitW: 44, hitH: 32, hitDx: 0, hitDz: 9, minDifficulty: 0.2, weight: 0.6,
     fly: { z: 46, speed: 90, bobAmp: 9, bobPeriod: 1.3 } },
+  // l'ariete carica: corre incontro al player, quindi arriva prima di quanto sembri
+  { key: 'enemy_ram', path: '/assets/enemy_ram.png', sheet: { frameWidth: 118, frameHeight: 97, frames: 4, fps: 12 },
+    width: 94, height: 77, hitW: 66, hitH: 50, hitDx: -2, hitDz: 0, minDifficulty: 0.3, weight: 0.5,
+    fly: { z: 0, speed: 420, bobAmp: 0, bobPeriod: 1 }, runner: true },
 ];
 
 // I Re Magi. L'ultimo e' segreto.
@@ -174,8 +181,8 @@ export const CONFIG = {
     // (2 di fila fino a `from` della progressione, poi 3)
     maxObstacleRun: { early: 2, late: 3, from: 0.75 },
     breatherSeconds: 0.55,
-    // Aiuto per le serie di tre nemici: una piattaforma sospesa corta sopra il secondo. Saltando il primo con un
-    // salto pieno ci si atterra sopra, e da li' un altro salto scavalca il terzo. Il bordo fa male come sempre.
+    // Serie di tre nemici: al posto del secondo c'e' una piattaforma sospesa corta, senza nemico sotto
+    // (o piattaforma o nemico: a quelle velocita' tutti e due insieme non si schivano). Il bordo fa male come sempre.
     runPlatform: { width: 300, height: 150 },
     edgeMarginSeconds: 0.3,  // niente ostacoli a meno di cosi' dall'inizio/fine di un tratto piano
     obstacleChance: { start: 0.6, end: 0.92 },   // probabilita' di ostacolo per slot
@@ -186,6 +193,9 @@ export const CONFIG = {
     doubleObstacle: { from: 0.3, chance: 0.6, maxClear: 60, spacing: 8 },
     // probabilita' di un ostacolo a terra sotto una piattaforma sospesa
     underPlatformChance: { start: 0.5, end: 0.9 },
+    // ...ma solo fino a questo punto della progressione (circa il terzo dono): oltre, a velocita' alta,
+    // sotto le piattaforme non c'e' piu' nessun nemico
+    underPlatformUntil: 0.8,
     // larghezza delle buche espressa come "secondi di volo" necessari per scavalcarle: [min, max]
     // (il salto massimo dura ~0.73 s, quindi 0.55 e' gia' molto impegnativo)
     pitSeconds: { start: [0.25, 0.35] as [number, number], end: [0.34, 0.46] as [number, number] },

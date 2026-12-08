@@ -289,6 +289,9 @@ export class Level {
     let x = a + rand(0, spacing * 0.4);
     let run = 0;   // ostacoli di fila
     let runXs: number[] = [];   // dove sono gli ostacoli della serie in corso
+    let lastObs = -Infinity;    // ultimo ostacolo messo in questo tratto
+    let slotFrom = 0;           // dove iniziano, in `out`, le cose messe nello spazio precedente (nemico, doppio, stella)
+    const still = avail.filter((o) => !o.runner);
     const maxRun = p.d >= D.maxObstacleRun.from ? D.maxObstacleRun.late : D.maxObstacleRun.early;
     while (x < b) {
       if (run >= maxRun) {
@@ -299,11 +302,38 @@ export class Level {
       }
       const r = Math.random();
       if (r < pObs && avail.length > 0) {
+        let ob = ONLY_RAM ? (avail.find((o) => o.runner) ?? this.weighted(avail)!) : this.weighted(avail)!;
+        if (ob.runner && ob.fly) {
+          // Il nemico che carica parte quando entra nello schermo e corre incontro al player: lo incontra
+          // prima del punto in cui e' stato messo (di `travel` px). Attorno a quel punto serve terreno piano e
+          // libero: se serve lo si sposta piu' avanti, lasciando vuoto lo spazio prima; se il tratto non basta, niente.
+          const seen = CONFIG.width - CONFIG.playerX + 60;
+          const travel = (ob.fly.speed * seen) / (p.speed + ob.fly.speed);
+          const at = Math.max(x, lastObs + spacing * 1.4 + travel, seg.x0 + margin + 200 + travel);
+          if (at < b) {
+            out.push({ kind: 'obstacle', wx: at, z: seg.top, obstacle: ob });
+            lastObs = at;
+            run = 0;
+            runXs = [];
+            x = at + spacing * rand(0.85, 1.15);
+            continue;
+          }
+          if (still.length === 0) {
+            x += spacing * rand(0.85, 1.15);
+            continue;
+          }
+          ob = this.weighted(still)!;
+        }
         run++;
         runXs.push(x);
-        const ob = this.weighted(avail)!;
+        if (run === 3) {
+          // terzo di fila: il secondo lascia il posto a una piattaforma (o piattaforma o nemico, non tutti e due)
+          out.length = slotFrom;
+          this.addRunPlatform(runXs[1], seg.top, out);
+        }
+        slotFrom = out.length;
+        lastObs = x;
         out.push({ kind: 'obstacle', wx: x, z: seg.top, obstacle: ob });
-        if (run === 3) this.addRunPlatform(runXs[1], seg.top, out);
         // a difficolta' alta, a volte un secondo ostacolo subito dietro: si superano con un solo salto lungo
         const dbl = D.doubleObstacle;
         if (p.k > dbl.from && Math.random() < dbl.chance * ((p.k - dbl.from) / (1 - dbl.from))) {
@@ -311,7 +341,10 @@ export class Level {
           const second = ob.fly ? null : this.weighted(low);
           if (second) {
             const gap = (ob.width + second.width) / 2 + dbl.spacing;   // i due sprite non si sovrappongono
-            if (x + gap < b) out.push({ kind: 'obstacle', wx: x + gap, z: seg.top, obstacle: second });
+            if (x + gap < b) {
+              out.push({ kind: 'obstacle', wx: x + gap, z: seg.top, obstacle: second });
+              lastObs = x + gap;
+            }
           }
         }
         // a volte un dono sospeso sopra il nemico: premia il salto
@@ -336,7 +369,7 @@ export class Level {
     }
   }
 
-  /** Tre nemici di fila: una piattaforma sospesa corta sopra il secondo (vedi runPlatform in config), con una stella sopra. */
+  /** Tre nemici di fila: al posto del secondo, una piattaforma sospesa corta con una stella sopra (vedi runPlatform in config). */
   private addRunPlatform(second: number, ground: number, out: Spawn[]): void {
     const R = CONFIG.difficulty.runPlatform;
     const top = ground + R.height;
@@ -368,7 +401,7 @@ export class Level {
 
       // ostacolo basso sotto la piattaforma (passi sopra o ci salti sopra)
       const U = CONFIG.difficulty.underPlatformChance;
-      if (withObstacles && p.d > 0.1 && Math.random() < lerp(U.start, U.end, p.k)) {
+      if (withObstacles && p.d > 0.1 && p.d < CONFIG.difficulty.underPlatformUntil && Math.random() < lerp(U.start, U.end, p.k)) {
         const low = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d && !o.fly && o.height <= h - thickness - 5);
         const ob = this.weighted(low);
         if (ob) out.push({ kind: 'obstacle', wx: x + w / 2, z: seg.top, obstacle: ob });
@@ -409,4 +442,6 @@ export class Level {
 // Solo in sviluppo: con ?steps nell'indirizzo il livello e' fatto di soli gradini (per controllarne il disegno).
 // Con ?runs ogni spazio dei tratti piani ha un nemico (per controllare le serie di tre e la loro piattaforma).
 const ONLY_RUNS = import.meta.env.DEV && new URLSearchParams(location.search).has('runs');
+// Con ?ram il nemico che carica viene scelto ogni volta che c'e' lo spazio per metterlo.
+const ONLY_RAM = import.meta.env.DEV && new URLSearchParams(location.search).has('ram');
 const ONLY_STEPS = import.meta.env.DEV && new URLSearchParams(location.search).has('steps');
