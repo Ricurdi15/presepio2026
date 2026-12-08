@@ -203,6 +203,14 @@ export const CONFIG = {
     edgeMarginSeconds: 0.3,  // niente ostacoli a meno di cosi' dall'inizio/fine di un tratto piano
     obstacleChance: { start: 0.6, end: 0.92 },   // probabilita' di ostacolo per slot
     pickupChance: { start: 0.5, end: 0.35 },      // probabilita' di oggetti per slot
+    // Altre stelle, che non dipendono dagli spazi liberi (a velocita' alta quasi ogni spazio ha un nemico, e senza
+    // queste le stelle sarebbero pochissime). Ogni coppia start/end vale all'inizio e a difficolta' piena.
+    stars: {
+      overEnemy: { start: 0.4, end: 0.7 },     // probabilita' di una stella sospesa sopra un nemico (premia il salto)
+      between: { start: 0.25, end: 0.65 },     // probabilita' di due stelle a terra a meta' strada verso lo spazio dopo
+      row: { start: 3, end: 5 },               // quante stelle in una fila
+      breather: 3,                             // stelle nella pausa dopo una serie di nemici (0 = nessuna)
+    },
     // ostacoli doppi (due attaccati, da superare con un solo salto): compaiono da `from` in poi
     // e la probabilita' sale fino a `chance` al 100% di difficolta'
     // (solo nemici bassi: hitbox non piu' alta di maxClear; spacing = px di aria tra i due sprite)
@@ -217,6 +225,7 @@ export const CONFIG = {
     pitSeconds: { start: [0.25, 0.35] as [number, number], end: [0.34, 0.46] as [number, number] },
     pitMaxPx: 620,           // le buche non si allargano oltre, anche quando la velocita' sale
     islandPx: [170, 300] as [number, number],   // larghezza min/max della piattaforma "isola" tra due buche
+    islandPitScale: 0.85,    // le due buche ai lati dell'isola sono un po' piu' strette delle altre (1 = uguali)
   },
 
   // --- leggibilita' in velocita' (prova: di norma spenta) ---
@@ -248,6 +257,9 @@ export const CONFIG = {
     hazards,
   },
 
+  // Urtare di fianco il bordo di una piattaforma sospesa toglie una vita? (false = la si attraversa e basta)
+  platformSideHurts: false,
+
   // --- player ---
   playerX: 330,              // posizione fissa sullo schermo (scorre il mondo)
   playerSize: 116,           // altezza dello sprite a schermo (la larghezza segue le proporzioni del frame)
@@ -278,12 +290,12 @@ export const CONFIG = {
   obstacles,
 };
 
-// Telecamera che si allontana in velocita' (prova: di norma ferma). Tra `from` e `full` px/s il mondo (terreno,
+// Telecamera che si allontana in velocita'. Tra `from` e `full` px/s il mondo (terreno,
 // acqua, nemici, personaggio) si rimpicciolisce fino a `min` (1 = nessun effetto). Tutto si sposta di meno pixel
 // a fotogramma, quindi a 60 Hz la scia e' piu' corta, e si vede piu' lontano. Cielo, colline e scritte non cambiano.
 // Il punto fermo e' ai piedi del personaggio (playerX, baselineY).
-// Si prova aggiungendo ?zoom=0.72 all'indirizzo (anche online); per averla sempre, metti il numero qui in `min`.
-export const CAMERA_ZOOM = { from: 900, full: 2130, min: urlNumber('zoom', 0.3, 1) ?? 1 };
+// Per provare un altro valore: ?zoom=0.7 nell'indirizzo (anche online); ?zoom=1 la tiene ferma.
+export const CAMERA_ZOOM = { from: 900, full: 2130, min: urlNumber('zoom', 0.3, 1) ?? 0.8 };
 
 /** Zona di mondo (in coordinate dello schermo non rimpicciolito) che puo' diventare visibile con la telecamera al massimo. */
 export const VIEW = {

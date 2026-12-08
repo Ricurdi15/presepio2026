@@ -362,7 +362,7 @@ export class GameScene extends Phaser.Scene {
   private handlePhysics(res: StepResult): void {
     // parete urtata (gradino troppo alto o salto troppo corto): il player e' gia' stato riportato sopra il blocco
     // stesso discorso per il bordo di una piattaforma sospesa preso di fianco
-    if (res.wall || res.platformHit) this.hurt();
+    if (res.wall || (res.platformHit && CONFIG.platformSideHurts)) this.hurt();
     if (this.state !== 'playing') return;
 
     // caduto in una buca: riparte dal primo suolo dopo la buca

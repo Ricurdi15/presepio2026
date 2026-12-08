@@ -57,7 +57,7 @@ function html(): string {
     <p style="${p}"><b>Telefono:</b> tocca lo schermo per saltare. <b>PC:</b> barra spaziatrice.<br>Tieni premuto per saltare più in alto.</p>
 
     <div style="${h}">VITE</div>
-    <p style="${p}">Hai <b>${CONFIG.maxLives} vite</b>. Ne perdi una se tocchi un nemico, se cadi in acqua o se sbatti contro un gradino o contro il bordo di una piattaforma. Il gioco diventa via via più veloce e scende la notte.</p>
+    <p style="${p}">Hai <b>${CONFIG.maxLives} vite</b>. Ne perdi una se tocchi un nemico, se cadi in acqua o se sbatti contro un gradino. Le piattaforme sospese non fanno male: ci puoi saltare sopra o passarci attraverso. Il gioco diventa via via più veloce e scende la notte.</p>
 
     <div style="${h}">STELLE</div>
     <p style="${p}">${star('#eef3ff', '#8c9ec4')} ${s1.points} punti &nbsp;&nbsp; ${star('#fff45c', '#f39800')} ${s2.points} punti &nbsp;&nbsp; ${star('#ffbe4d', '#de4f27')} ${s3.points} punti</p>

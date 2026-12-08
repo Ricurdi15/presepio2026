@@ -226,13 +226,13 @@ export class Level {
       }
       case 'islandPit': {
         this.emitFlat(rest, p, false, out);
-        this.genX += this.pitWidth(p);
+        this.genX += this.pitWidth(p) * D.islandPitScale;
         const w = Math.min(D.islandPx[1], Math.max(D.islandPx[0], p.speed * 0.2));
         this.platforms.push({ x0: this.genX, x1: this.genX + w, top: this.genTop });
         const def = this.pickPickup();
         if (def) out.push({ kind: 'pickup', wx: this.genX + w / 2, z: this.genTop, pickup: def });
         this.genX += w;
-        this.genX += this.pitWidth(p);
+        this.genX += this.pitWidth(p) * D.islandPitScale;
         break;
       }
     }
@@ -291,6 +291,11 @@ export class Level {
     const spacing = p.speed * (p.over > 0 ? lerp(slot, Math.min(slot, O.slotFloor), Math.min(1, p.over / O.slotSeconds)) : slot);
     const pObs = !withObstacles ? 0 : ONLY_RUNS ? 1 : lerp(D.obstacleChance.start, D.obstacleChance.end, p.k);
     const pPick = lerp(D.pickupChance.start, D.pickupChance.end, p.k);
+    const ST = D.stars;
+    const pOver = lerp(ST.overEnemy.start, ST.overEnemy.end, p.k);
+    const pBetween = lerp(ST.between.start, ST.between.end, p.k);
+    const rowCount = Math.round(lerp(ST.row.start, ST.row.end, p.k));
+    const GAP = 58;   // distanza tra due stelle vicine
     const avail = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d);
     const AIR = CONFIG.level.pickupAirElevation;
 
@@ -305,9 +310,17 @@ export class Level {
       if (run >= maxRun) {
         run = 0;
         runXs = [];
-        x += p.speed * D.breatherSeconds;
+        // la pausa dopo una serie: qualche stella a terra, al centro dello spazio vuoto
+        const pause = p.speed * D.breatherSeconds;
+        const def = ST.breather > 0 && x + pause * 0.5 < b ? this.pickPickup() : null;
+        if (def) {
+          const x0 = x - spacing * 0.5 + pause * 0.5 - ((ST.breather - 1) * GAP) / 2;
+          for (let k = 0; k < ST.breather; k++) out.push({ kind: 'pickup', wx: x0 + k * GAP, z: seg.top, pickup: def });
+        }
+        x += pause;
         continue;
       }
+      let afterEnemy = false;   // in questo spazio c'e' un nemico fermo
       const r = Math.random();
       if (r < pObs && avail.length > 0) {
         let ob = ONLY_RAM ? (avail.find((o) => o.runner) ?? this.weighted(avail)!) : this.weighted(avail)!;
@@ -356,7 +369,8 @@ export class Level {
           }
         }
         // a volte un dono sospeso sopra il nemico: premia il salto
-        if (Math.random() < 0.35) {
+        afterEnemy = true;
+        if (Math.random() < pOver) {
           const gift = this.pickPickup();
           const clear = (ob.fly?.z ?? 0) + ob.hitDz + ob.hitH;   // altezza da superare
           if (gift) out.push({ kind: 'pickup', air: true, wx: x, z: seg.top + Math.min(175, Math.max(AIR, clear + 34)), pickup: gift });
@@ -367,13 +381,19 @@ export class Level {
         // fila di tre doni uguali: a terra oppure in aria (da prendere con un salto)
         const def = this.pickPickup();
         const air = Math.random() < 0.3;
-        if (def) for (let k = 0; k < 3; k++) out.push({ kind: 'pickup', air, wx: x + k * 58, z: seg.top + (air ? AIR : 0), pickup: def });
+        if (def) for (let k = 0; k < rowCount; k++) out.push({ kind: 'pickup', air, wx: x + k * GAP, z: seg.top + (air ? AIR : 0), pickup: def });
       }
       else {
         run = 0;
         runXs = [];
       }
-      x += spacing * rand(0.85, 1.15) * (run > 0 && maxRun >= 3 ? curve(D.runSpacing, p.d) : 1);
+      const step = spacing * rand(0.85, 1.15) * (run > 0 && maxRun >= 3 ? curve(D.runSpacing, p.d) : 1);
+      // dopo un nemico, a volte due stelle a terra a meta' strada: si prendono atterrando dal salto
+      if (afterEnemy && x + step * 0.5 < b && Math.random() < pBetween) {
+        const def = this.pickPickup();
+        if (def) for (const dx of [-GAP / 2, GAP / 2]) out.push({ kind: 'pickup', wx: x + step * 0.5 + dx, z: seg.top, pickup: def });
+      }
+      x += step;
     }
   }
 
