@@ -42,6 +42,7 @@ export interface Spawn {
 export interface Pace {
   t: number;
   d: number;       // progressione 0..1 (guida la velocita' e sblocca i tipi di pericolo)
+  over: number;    // secondi giocati oltre il 100% della progressione (0 prima)
   k: number;       // intensita' 0..1 (guida la densita' di ostacoli): arriva a 1 prima di d
   speed: number;
 }
@@ -51,7 +52,11 @@ export function paceAtTime(t: number): Pace {
   const D = CONFIG.difficulty;
   const d = Math.min(1, Math.max(0, t / D.rampSeconds));
   const k = Math.min(1, d / D.intensityFullAt);
-  return { t, d, k, speed: lerp(D.startSpeed, D.maxSpeed, Math.pow(d, D.speedCurve)) };
+  const F = D.finalSprint;
+  const sprint = Math.min(1, Math.max(0, (d - F.from) / (1 - F.from)));
+  const over = Math.max(0, t - D.rampSeconds);
+  const speed = lerp(D.startSpeed, D.maxSpeed, Math.pow(d, D.speedCurve)) + F.extra * sprint + D.overtime.speedPerSecond * over;
+  return { t, d, k, over, speed };
 }
 
 export class Level {
@@ -280,7 +285,10 @@ export class Level {
     const b = seg.x1 - margin;
     if (b - a < 80) return;
 
-    const spacing = p.speed * curve(D.slotSeconds, p.d);
+    // oltre il 100% lo spazio tra i nemici continua a stringersi piano, fino al minimo ancora giocabile
+    const O = D.overtime;
+    const slot = curve(D.slotSeconds, p.d);
+    const spacing = p.speed * (p.over > 0 ? lerp(slot, Math.min(slot, O.slotFloor), Math.min(1, p.over / O.slotSeconds)) : slot);
     const pObs = !withObstacles ? 0 : ONLY_RUNS ? 1 : lerp(D.obstacleChance.start, D.obstacleChance.end, p.k);
     const pPick = lerp(D.pickupChance.start, D.pickupChance.end, p.k);
     const avail = CONFIG.obstacles.filter((o) => o.minDifficulty <= p.d);
@@ -365,7 +373,7 @@ export class Level {
         run = 0;
         runXs = [];
       }
-      x += spacing * rand(0.85, 1.15) * (run > 0 && maxRun >= 3 ? D.runSpacing : 1);
+      x += spacing * rand(0.85, 1.15) * (run > 0 && maxRun >= 3 ? curve(D.runSpacing, p.d) : 1);
     }
   }
 

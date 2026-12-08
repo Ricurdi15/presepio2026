@@ -164,18 +164,26 @@ export const CONFIG = {
     intensityFullAt: 0.75,
     speedCurve: 1,           // 1 = lineare, >1 = parte piu' piano e accelera dopo
     startSpeed: 560,         // px/s all'inizio
-    maxSpeed: 1900,          // px/s al massimo: a questa velocita' vedi un ostacolo ~0.55 s prima di raggiungerlo
+    maxSpeed: 1900,          // px/s a fine rampa, prima dello scatto finale
+    // Scatto finale: negli ultimi secondi della rampa (da `from` al 100%) la velocita' sale di altri `extra` px/s,
+    // molto piu' in fretta di prima. Al 100% si corre quindi a maxSpeed + extra (un ostacolo si vede ~0.55 s prima).
+    finalSprint: { from: 0.94, extra: 230 },
+    // Oltre il 100% la difficolta' continua a salire, senza fine: la velocita' cresce di speedPerSecond px/s ogni
+    // secondo (senza tetto), e lo spazio tra i nemici si stringe in slotSeconds secondi fino a slotFloor
+    // (sotto ~0.36 s i nemici non si saltano piu' uno per uno, quindi li' si ferma).
+    overtime: { speedPerSecond: 8, slotFloor: 0.36, slotSeconds: 60 },
     graceSeconds: 2,         // all'inizio solo tratti sicuri, niente pericoli
     // secondi di terreno piano tra un pezzo di livello e il successivo
     // Curva: coppie [progressione, secondi]. Dal secondo dono (62%) in poi le distanze restano piu' larghe
     // e tornano strettissime solo alla fine, quando la velocita' e' al massimo.
-    restSeconds: [[0, 0.9], [0.55, 0.46], [0.9, 0.4], [1, 0.3]] as [number, number][],
+    restSeconds: [[0, 0.9], [0.55, 0.46], [0.9, 0.4], [1, 0.27]] as [number, number][],
     // secondi tra uno "slot" di oggetti/ostacoli e il successivo nei tratti piani
     // (un salto corto dura ~0.4-0.5 s: a 0.42 gli ostacoli non si saltano piu' sempre uno per uno,
     //  a volte serve un salto lungo che ne scavalca due)
-    slotSeconds: [[0, 0.95], [0.55, 0.56], [0.9, 0.5], [1, 0.42]] as [number, number][],
-    // nella fase delle serie da tre nemici, dopo un nemico il successivo arriva un po' piu' lontano
-    runSpacing: 1.12,
+    slotSeconds: [[0, 0.95], [0.55, 0.56], [0.9, 0.5], [1, 0.4]] as [number, number][],
+    // nella fase delle serie da tre nemici, dopo un nemico il successivo arriva un po' piu' lontano;
+    // al 100% questo aiuto sparisce (curva: coppie [progressione, moltiplicatore])
+    runSpacing: [[0, 1.12], [0.94, 1.12], [1, 1]] as [number, number][],
     // dopo questo numero di ostacoli di fila c'e' sempre una pausa (uno spazio vuoto lungo breatherSeconds):
     // un errore di tempismo non deve trascinarsi su tutta la serie
     // (2 di fila fino a `from` della progressione, poi 3)
