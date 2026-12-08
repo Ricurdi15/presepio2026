@@ -56,6 +56,8 @@ function localApi() {
 
 export default defineConfig({
   plugins: [localApi()],
+  // due pagine: il gioco e la pagina riservata con classifica e statistiche
+  build: { rolldownOptions: { input: { main: resolve(process.cwd(), 'index.html'), classifica: resolve(process.cwd(), 'classifica.html') } } },
   // cambia a ogni build: messa in coda agli indirizzi delle immagini, obbliga il browser a riscaricarle
   define: { __ASSET_VERSION__: JSON.stringify(Date.now().toString(36)) },
 });

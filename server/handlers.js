@@ -71,6 +71,25 @@ function validateCreds(username, password) {
   return null;
 }
 
+// Account che possono vedere la pagina delle statistiche: di norma solo "RicTib". Per cambiarli senza toccare il
+// codice si puo' impostare su Vercel la variabile STATS_ADMINS (nomi utente separati da virgola).
+function statsAdmins() {
+  return (process.env.STATS_ADMINS || 'RicTib').split(',').map((n) => n.trim().toLowerCase()).filter(Boolean);
+}
+
+/**
+ * Controlla chi sta chiedendo le statistiche. Ritorna { status: 200 } se e' un amministratore con l'accesso valido,
+ * 401 se non ha fatto l'accesso (o e' scaduto), 403 se l'account non e' tra quelli ammessi.
+ */
+export async function statsAccess(req, db) {
+  const auth = verifyHeader((req.headers && req.headers.authorization) || '');
+  if (!auth) return { status: 401 };
+  let user = null;
+  try { user = await db.collection('users').findOne({ _id: new ObjectId(auth.sub) }); } catch { user = null; }
+  if (!user) return { status: 401 };
+  return { status: statsAdmins().includes(user.usernameLower) ? 200 : 403 };
+}
+
 const safe = (fn) => async (req, res) => {
   try {
     await fn(req, res);

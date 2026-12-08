@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Classifica · Presepio 2026</title>
+  <!--
+    Pagina riservata: classifica e statistiche del gioco. La classifica e' la stessa che vedono tutti; le statistiche
+    arrivano da /api/stats, che risponde solo a chi ha fatto l'accesso al gioco con un account amministratore
+    (su questo stesso browser). Si aggiorna da sola ogni 30 secondi. Non e' collegata da nessuna parte del gioco.
+  -->
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; font-weight: 600; color: #fff;
+      background: linear-gradient(#050817 0%, #0e1538 45%, #2a1c46 80%, #4a2440 100%) fixed;
+      padding: 28px 16px 40px;
+    }
+    main { max-width: 1000px; margin: 0 auto; }
+    .logo { display: block; height: 150px; margin: 0 auto 6px; }
+    h1 { margin: 0; text-align: center; font-size: 46px; font-weight: 700; letter-spacing: 2px; color: #ffd54a; }
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 12px; color: #a9b0c9; font-size: 20px; }
+    button { font: 700 20px 'Barlow Condensed', Arial, sans-serif; padding: 8px 22px; border: 2px solid #8a90a8; border-radius: 8px; background: #1c2140; color: #fff; cursor: pointer; }
+    button:hover { background: #2e3560; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .stat { text-align: center; padding: 12px 8px; border-radius: 12px; background: rgba(16, 22, 58, 0.85); border: 1px solid rgba(255, 255, 255, 0.14); }
+    .stat b { display: block; font-size: 40px; font-weight: 700; color: #ffd54a; line-height: 1; }
+    .stat span { font-size: 18px; color: #c9d0e6; }
+    .board { border-radius: 14px; background: rgba(16, 22, 58, 0.85); border: 1px solid rgba(255, 255, 255, 0.14); overflow: hidden; }
+    .row { display: flex; align-items: center; gap: 14px; padding: 9px 20px; font-size: 26px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+    .row:last-child { border-bottom: none; }
+    .pos { width: 52px; color: #9aa5c4; }
+    .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pts { font-weight: 700; }
+    .win .pts { color: #ffd54a; }
+    .tag { font-size: 16px; color: #ffd54a; border: 1px solid rgba(255, 213, 74, 0.6); border-radius: 6px; padding: 1px 7px; }
+    .row.top1 { font-size: 34px; background: rgba(255, 213, 74, 0.12); }
+    .row.top2, .row.top3 { font-size: 30px; }
+    h2 { margin: 30px 0 10px; font-size: 28px; font-weight: 700; letter-spacing: 1px; color: #ffd54a; }
+    .stat small { display: block; font-size: 15px; color: #8f96b3; }
+    .scroll { overflow-x: auto; border-radius: 14px; background: rgba(16, 22, 58, 0.85); border: 1px solid rgba(255, 255, 255, 0.14); }
+    table { width: 100%; border-collapse: collapse; font-size: 21px; }
+    th, td { padding: 8px 14px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+    th { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; color: #9aa5c4; text-transform: uppercase; }
+    th:first-child, td:first-child { text-align: left; }
+    tr:last-child td { border-bottom: none; }
+    td.gold { color: #ffd54a; font-weight: 700; }
+    td.dim { color: #9aa5c4; }
+    td.warn { color: #ff8a8a; }
+    .msg { padding: 28px 20px; text-align: center; color: #9aa5c4; font-size: 22px; }
+    .err { color: #ff8a8a; }
+  </style>
+</head>
+<body>
+  <main>
+    <img class="logo" src="/assets/logo.png" alt="Presepio 2026" />
+    <h1>CLASSIFICA E STATISTICHE</h1>
+    <div class="bar">
+      <span id="when">Caricamento...</span>
+      <button id="reload" type="button">AGGIORNA</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="nPlayers">–</b><span>giocatori in classifica</span></div>
+      <div class="stat"><b id="nWin">–</b><span>hanno raggiunto l'obiettivo</span></div>
+      <div class="stat"><b id="best">–</b><span>record</span></div>
+    </div>
+    <div class="board" id="board"><div class="msg">Caricamento...</div></div>
+
+    <h2>NUMERI</h2>
+    <div class="stats" id="numbers"><div class="msg">Caricamento...</div></div>
+
+    <h2>GIORNO PER GIORNO</h2>
+    <div class="scroll"><table id="days"></table></div>
+
+    <h2>PUNTEGGI DELLE PARTITE</h2>
+    <div class="scroll"><table id="buckets"></table></div>
+
+    <h2>ACCOUNT</h2>
+    <div class="scroll"><table id="accounts"></table></div>
+
+    <h2>ULTIME PARTITE</h2>
+    <div class="scroll"><table id="last"></table></div>
+  </main>
+
+  <script type="module">
+    import '@fontsource/barlow-condensed/latin-600.css';
+    import '@fontsource/barlow-condensed/latin-700.css';
+
+    const TARGET = 1000;   // punteggio obiettivo del gioco
+    const board = document.getElementById('board');
+    const when = document.getElementById('when');
+    const set = (id, v) => (document.getElementById(id).textContent = v);
+
+    function message(text, error) {
+      board.innerHTML = '';
+      const d = document.createElement('div');
+      d.className = 'msg' + (error ? ' err' : '');
+      d.textContent = text;
+      board.appendChild(d);
+    }
+
+    async function load() {
+      try {
+        const res = await fetch('/api/leaderboard?all=1', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Errore ' + res.status);
+        const rows = (await res.json()).rows || [];
+        set('nPlayers', rows.length >= 100 ? '100+' : rows.length);
+        set('nWin', rows.filter((r) => r.score >= TARGET).length);
+        set('best', rows.length ? rows[0].score : '–');
+        when.textContent = 'Aggiornata alle ' + new Date().toLocaleTimeString('it-IT');
+        if (rows.length === 0) return message('Ancora nessun punteggio');
+
+        board.innerHTML = '';
+        rows.forEach((r, i) => {
+          const row = document.createElement('div');
+          row.className = 'row' + (i < 3 ? ' top' + (i + 1) : '') + (r.score >= TARGET ? ' win' : '');
+          // textContent e non HTML: i nomi li scelgono gli utenti
+          const pos = document.createElement('span');
+          pos.className = 'pos';
+          pos.textContent = i + 1 + '.';
+          const name = document.createElement('span');
+          name.className = 'name';
+          name.textContent = r.name;
+          row.append(pos, name);
+          if (r.score >= TARGET) {
+            const tag = document.createElement('span');
+            tag.className = 'tag';
+            tag.textContent = 'OBIETTIVO';
+            row.appendChild(tag);
+          }
+          const pts = document.createElement('span');
+          pts.className = 'pts';
+          pts.textContent = r.score;
+          row.appendChild(pts);
+          board.appendChild(row);
+        });
+      } catch (e) {
+        when.textContent = 'Non aggiornata';
+        message('Classifica non disponibile in questo momento.', true);
+      }
+    }
+
+    // ---------- statistiche (da api/stats.js, solo in locale) ----------
+    const dur = (sec) => {
+      sec = Math.round(sec || 0);
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s2 = sec % 60;
+      return h ? h + ' h ' + m + ' min' : m ? m + ' min ' + s2 + ' s' : s2 + ' s';
+    };
+    const pct = (a, b) => (b ? Math.round((100 * a) / b) + '%' : '–');
+    const dateTime = (v) => (v ? new Date(v).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–');
+    const dayName = (d) => new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+
+    /** Riempie una tabella: head = intestazioni, rows = righe di celle (testo, oppure [testo, classe]). */
+    function table(id, head, rows, empty) {
+      const t = document.getElementById(id);
+      t.innerHTML = '';
+      const tr = t.insertRow();
+      for (const h of head) {
+        const th = document.createElement('th');
+        th.textContent = h;
+        tr.appendChild(th);
+      }
+      if (rows.length === 0) {
+        const td = t.insertRow().insertCell();
+        td.colSpan = head.length;
+        td.className = 'dim';
+        td.style.textAlign = 'center';
+        td.textContent = empty || 'Nessun dato';
+      }
+      for (const r of rows) {
+        const row = t.insertRow();
+        for (const c of r) {
+          const td = row.insertCell();
+          if (Array.isArray(c)) {
+            td.textContent = c[0];
+            if (c[1]) td.className = c[1];
+          } else td.textContent = c;   // textContent: i nomi li scelgono gli utenti
+        }
+      }
+    }
+
+    async function loadStats() {
+      const box = document.getElementById('numbers');
+      try {
+        // l'accesso e' quello del gioco, salvato in questo browser
+        let token = '';
+        try { token = (JSON.parse(localStorage.getItem('runner_session_v1') || 'null') || {}).token || ''; } catch { /* ignora */ }
+        const res = await fetch('/api/stats', { cache: 'no-store', headers: token ? { Authorization: 'Bearer ' + token } : {} });
+        if (res.status === 401 || res.status === 403) throw Object.assign(new Error('accesso'), { denied: res.status });
+        if (!res.ok) throw new Error('Errore ' + res.status);
+        const d = await res.json();
+        const u = d.users, g = d.games;
+        const tiles = [
+          [u.total, 'utenti iscritti', u.today + ' oggi'],
+          [u.played, 'iscritti che hanno giocato', pct(u.played, u.total) + ' degli iscritti'],
+          [u.reachedTarget, 'iscritti arrivati a ' + TARGET, pct(u.reachedTarget, u.total) + ' degli iscritti'],
+          [u.withEmail, 'iscritti con email', (u.total - u.withEmail) + ' senza'],
+          [g.total, 'partite giocate', g.today + ' oggi'],
+          [g.registered, 'partite di iscritti', pct(g.registered, g.total) + ' del totale'],
+          [g.guests, 'partite di ospiti', g.guestNames + ' nomi diversi'],
+          [g.reachedTarget, 'partite arrivate a ' + TARGET, pct(g.reachedTarget, g.total) + ' del totale'],
+          [dur(g.totalSec), 'tempo di gioco totale', 'somma di tutte le partite'],
+          [dur(g.avgSec), 'durata media', 'la piu\' lunga: ' + dur(g.maxSec)],
+          [Math.round(g.avgScore || 0), 'punteggio medio', 'il piu\' alto: ' + (g.maxScore || 0)],
+          [u.played ? (g.registered / u.played).toFixed(1) : '–', 'partite per iscritto', 'tra chi ha giocato'],
+          [g.suspicious, 'partite sospette', 'punteggio troppo alto per la durata'],
+        ];
+        box.innerHTML = '';
+        for (const [value, label, note] of tiles) {
+          const div = document.createElement('div');
+          div.className = 'stat';
+          const b = document.createElement('b');
+          b.textContent = value;
+          if (String(value).length > 7) b.style.fontSize = '28px';
+          const span = document.createElement('span');
+          span.textContent = label;
+          const small = document.createElement('small');
+          small.textContent = note;
+          div.append(b, span, small);
+          box.appendChild(div);
+        }
+
+        table('days', ['Giorno', 'Partite', 'di ospiti', 'Arrivate a ' + TARGET, 'Punteggio piu\' alto', 'Tempo di gioco', 'Nuovi iscritti'],
+          d.perDay.map((r) => [dayName(r.day), r.games, r.guests, r.target, [r.best, r.best >= TARGET ? 'gold' : ''], dur(r.sec), r.signups]));
+
+        const labels = { 0: 'meno di 100', 100: 'da 100 a 249', 250: 'da 250 a 499', 500: 'da 500 a 999', 1000: 'da 1000 a 1999', 2000: '2000 e oltre' };
+        table('buckets', ['Punteggio', 'Partite', 'Quota'],
+          d.buckets.map((b) => [labels[b.from] || String(b.from), b.n, pct(b.n, g.total)]));
+
+        table('accounts', ['Nome utente', 'Record', 'Partite', 'Tempo di gioco', 'Iscritto il', 'Ultima partita'],
+          d.accounts.map((a) => [a.name, [a.best, a.best >= TARGET ? 'gold' : ''], a.games, dur(a.sec), dateTime(a.createdAt), dateTime(a.last)]));
+
+        table('last', ['Quando', 'Nome', 'Tipo', 'Punteggio', 'Durata'],
+          d.lastGames.map((r) => [dateTime(r.at), r.name, [r.guest ? 'ospite' : 'iscritto', r.guest ? 'dim' : ''],
+            [r.score + (r.suspicious ? ' (sospetta)' : ''), r.suspicious ? 'warn' : r.score >= TARGET ? 'gold' : ''], dur(r.durationSec)]));
+      } catch (e) {
+        box.innerHTML = '';
+        const m = document.createElement('div');
+        m.className = 'msg err';
+        m.textContent = e && e.denied === 403
+          ? "Le statistiche sono riservate: l'account con cui hai fatto l'accesso non è autorizzato."
+          : e && e.denied === 401
+            ? "Le statistiche sono riservate: apri il gioco su questo browser, fai l'accesso con il tuo account e poi ricarica questa pagina."
+            : 'Statistiche non disponibili in questo momento.';
+        for (const id of ['days', 'buckets', 'accounts', 'last']) document.getElementById(id).innerHTML = '';
+        box.appendChild(m);
+      }
+    }
+
+    const refresh = () => {
+      load();
+      loadStats();
+    };
+    document.getElementById('reload').addEventListener('click', refresh);
+    refresh();
+    setInterval(refresh, 30000);
+  </script>
+</body>
+</html>
