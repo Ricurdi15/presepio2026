@@ -9,6 +9,7 @@ import { GameScene } from './scenes/GameScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { addFullscreenButton } from './fullscreen';
 import { initSound } from './sound';
+import { addFpsMeter } from './fpsMeter';
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -24,3 +25,4 @@ new Phaser.Game({
 
 addFullscreenButton();
 initSound();
+addFpsMeter();

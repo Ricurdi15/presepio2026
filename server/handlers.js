@@ -129,6 +129,18 @@ export function makeHandlers(getDb) {
     send(res, 200, { token: sign(user), username: user.username, best: user.best ?? 0 });
   });
 
+  // L'accesso salvato nel browser e' ancora valido? (l'account potrebbe non esistere piu', o l'accesso essere scaduto)
+  const me = safe(async (req, res) => {
+    if (req.method !== 'GET') return send(res, 405, { error: 'Metodo non consentito' });
+    const auth = verifyHeader(req.headers.authorization || '');
+    if (!auth) return send(res, 401, { error: 'Accesso scaduto' });
+    const db = await getDb();
+    let user = null;
+    try { user = await db.collection('users').findOne({ _id: new ObjectId(auth.sub) }); } catch { user = null; }
+    if (!user) return send(res, 401, { error: 'Account non trovato' });
+    send(res, 200, { username: user.username, best: user.best ?? 0 });
+  });
+
   // Ogni partita viene registrata (anche quella degli ospiti). Solo gli utenti loggati
   // aggiornano il proprio record in classifica.
   const game = safe(async (req, res) => {
@@ -197,5 +209,5 @@ export function makeHandlers(getDb) {
     send(res, 200, { rows: rows.map((r) => ({ name: r.username, score: r.best })) });
   });
 
-  return { register, login, game, leaderboard };
+  return { register, login, me, game, leaderboard };
 }

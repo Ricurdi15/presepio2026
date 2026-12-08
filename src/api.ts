@@ -60,6 +60,27 @@ export async function login(username: string, password: string): Promise<Session
   return s;
 }
 
+/**
+ * Controlla che l'accesso salvato nel browser valga ancora. 'gone' = l'account non esiste piu' o l'accesso e'
+ * scaduto (la sessione viene cancellata: bisogna accedere o registrarsi di nuovo); 'unknown' = server non raggiungibile.
+ */
+export async function checkSession(): Promise<'ok' | 'gone' | 'unknown'> {
+  const before = getSession();
+  if (!before) return 'ok';
+  try {
+    const r = await call<{ username: string; best: number }>('/api/me');
+    const s = getSession();
+    if (s && s.token === before.token && r.best > s.best) setSession({ ...s, best: r.best });
+    return 'ok';
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) {
+      if (getSession()?.token === before.token) clearSession();
+      return 'gone';
+    }
+    return 'unknown';
+  }
+}
+
 /** I primi 10, oppure (all = true) la classifica completa. */
 export async function fetchLeaderboard(all = false): Promise<ScoreRow[]> {
   const r = await call<{ rows: ScoreRow[] }>(all ? '/api/leaderboard?all=1' : '/api/leaderboard');

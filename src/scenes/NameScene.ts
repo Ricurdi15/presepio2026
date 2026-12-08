@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
-import { ApiError, login, register } from '../api';
+import { ApiError, checkSession, login, register } from '../api';
 import { clearSession, getSession } from '../session';
 import { addBackdrop } from '../backdrop';
 import { BTN_COLOR_CSS, UI_FONT_CSS as FONT_CSS, addCredits, makeButton, makeGhostButton, roundBox, textStyle } from '../ui';
@@ -23,6 +23,12 @@ const BOX = 'flex-direction:column;gap:8px;';
 export class NameScene extends Phaser.Scene {
   constructor() {
     super('Name');
+  }
+
+  private notice = '';   // avviso da mostrare sopra il modulo (es. accesso non piu' valido)
+
+  init(data?: { notice?: string }): void {
+    this.notice = data?.notice ?? '';
   }
 
   create(): void {
@@ -68,6 +74,13 @@ export class NameScene extends Phaser.Scene {
     this.add.text(W / 2, 330, `Ciao, ${username}!`, textStyle(48, '#ffd54a')).setOrigin(0.5);
     if (best > 0) this.add.text(W / 2, 384, `Record personale: ${best}`, textStyle(28, '#c9d0e6')).setOrigin(0.5);
     makeButton(this, W / 2, 470, 300, 84, 'START', () => this.play(username));
+    // L'accesso salvato potrebbe non valere piu' (account cancellato o accesso scaduto): in quel caso le partite
+    // verrebbero salvate come ospite, fuori classifica. Si controlla subito e, se serve, si torna al modulo.
+    void checkSession().then((state) => {
+      if (state === 'gone' && this.sys.isActive() && this.scene.isActive()) {
+        this.scene.restart({ notice: `L'account "${username}" non è più valido: accedi o registrati di nuovo` });
+      }
+    });
     makeGhostButton(this, W / 2, 562, 300, 50, 'ESCI / CAMBIA UTENTE', () => {
       clearSession();
       this.scene.restart();
@@ -188,5 +201,6 @@ export class NameScene extends Phaser.Scene {
     onEnter(pass, doLogin);
     onEnter(regConf, doRegister);
     if (new URLSearchParams(location.search).get('form') === 'reg' && import.meta.env.DEV) showMode(true);
+    if (this.notice) msg.textContent = this.notice;
   }
 }
