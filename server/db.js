@@ -17,6 +17,9 @@ export function getDb() {
           { unique: true, partialFilterExpression: { emailLower: { $type: 'string' } } },
         );
         await db.collection('users').createIndex({ best: -1 });
+        await db.collection('users').createIndex({ raceTrack: 1, raceBestMs: 1 });
+        await db.collection('races').createIndex({ at: -1 });
+        await db.collection('duels').createIndex({ pair: 1, at: -1 });   // sfide 1 contro 1
         // tentativi di accesso/registrazione (freno alle raffiche): si cancellano da soli dopo un'ora
         await db.collection('attempts').createIndex({ at: 1 }, { expireAfterSeconds: 3600 });
         await db.collection('attempts').createIndex({ key: 1, at: 1 });

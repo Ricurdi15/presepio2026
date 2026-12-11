@@ -7,6 +7,10 @@ import { NameScene } from './scenes/NameScene';
 import { SelectScene } from './scenes/SelectScene';
 import { GameScene } from './scenes/GameScene';
 import { GameOverScene } from './scenes/GameOverScene';
+import { ModeScene } from './scenes/ModeScene';
+import { RaceScene } from './scenes/RaceScene';
+import { RaceOverScene } from './scenes/RaceOverScene';
+import { DuelScene } from './scenes/DuelScene';
 import { addFullscreenButton } from './fullscreen';
 import { initSound } from './sound';
 import { addFpsMeter } from './fpsMeter';
@@ -26,7 +30,7 @@ const game = new Phaser.Game({
   roundPixels: SNAP_PIXELS,         // le immagini si disegnano a pixel interi (vedi SNAP_PIXELS in config)
   dom: { createContainer: true },   // serve per l'input HTML del nome
   input: { activePointers: 3 },     // multi-touch (swipe + salto insieme)
-  scene: [BootScene, NameScene, SelectScene, GameScene, GameOverScene],
+  scene: [BootScene, NameScene, ModeScene, SelectScene, GameScene, GameOverScene, RaceScene, RaceOverScene, DuelScene],
 });
 
 addFullscreenButton();

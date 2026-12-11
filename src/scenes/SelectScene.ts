@@ -28,13 +28,15 @@ export class SelectScene extends Phaser.Scene {
   private playerName = 'Player';
   private cards: Card[] = [];
   private index = 0;
+  private mode: 'classic' | 'race' = 'classic';   // il gioco scelto: decide cosa parte con START
 
   constructor() {
     super('Select');
   }
 
-  init(data: { name?: string }): void {
+  init(data: { name?: string; mode?: 'classic' | 'race' }): void {
     this.playerName = data.name ?? 'Player';
+    this.mode = data.mode ?? 'classic';
   }
 
   create(): void {
@@ -49,12 +51,16 @@ export class SelectScene extends Phaser.Scene {
     const current = loadSelected();
     this.select(Math.max(0, this.cards.findIndex((c) => c.def.id === current.id)));
 
-    makeButton(this, W / 2, 592, 300, 76, 'START', () => this.start());
+    if (this.mode === 'race') {
+      // corsa: da soli (solo il tempo in classifica) oppure 1 contro 1 in diretta
+      makeButton(this, W / 2 - 170, 592, 320, 76, 'GIOCA DA SOLO', () => this.start());
+      makeButton(this, W / 2 + 170, 592, 320, 76, 'SFIDA ONLINE', () => this.start(true));
+    } else makeButton(this, W / 2, 592, 300, 76, 'START', () => this.start());
     const back = this.add
       .text(W / 2, 660, 'Indietro', textStyle(22, '#a9b0c9'))
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-    back.on('pointerdown', () => this.scene.start('Name'));
+    back.on('pointerdown', () => this.scene.start('Mode', { name: this.playerName }));
     addCredits(this);
 
     const kb = this.input.keyboard;
@@ -110,9 +116,10 @@ export class SelectScene extends Phaser.Scene {
     });
   }
 
-  private start(): void {
+  private start(online = false): void {
     const def = this.cards[this.index].def;
     saveSelected(def.id);
-    this.scene.start('Game', { name: this.playerName, character: def.id });
+    const next = this.mode !== 'race' ? 'Game' : online ? 'Duel' : 'Race';
+    this.scene.start(next, { name: this.playerName, character: def.id });
   }
 }

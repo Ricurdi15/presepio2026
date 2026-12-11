@@ -44,7 +44,7 @@ export default async function stats(req, res) {
       games.aggregate([
         { $bucket: { groupBy: '$score', boundaries: [0, 100, 250, 500, 1000, 2000, 1000001], default: 'altro', output: { n: { $sum: 1 } } } },
       ]).toArray(),
-      games.find().sort({ at: -1 }).limit(25).project({ _id: 0, name: 1, guest: 1, score: 1, durationSec: 1, at: 1, suspicious: 1 }).toArray(),
+      games.find().sort({ at: -1 }).limit(150).project({ _id: 0, name: 1, guest: 1, score: 1, durationSec: 1, at: 1, suspicious: 1 }).toArray(),
       users.find().sort({ createdAt: -1 }).limit(200).project({ username: 1, best: 1, bestAt: 1, createdAt: 1 }).toArray(),
       games.aggregate([{ $match: { userId: { $ne: null } } }, { $group: { _id: '$userId', n: { $sum: 1 }, sec: { $sum: '$durationSec' }, last: { $max: '$at' } } }]).toArray(),
     ]);

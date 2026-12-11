@@ -297,11 +297,16 @@ export const CONFIG = {
 // Per provare un altro valore: ?zoom=0.7 nell'indirizzo (anche online); ?zoom=1 la tiene ferma.
 export const CAMERA_ZOOM = { from: 900, full: 2130, min: urlNumber('zoom', 0.3, 1) ?? 0.8 };
 
+// Telecamera della Corsa dei cammelli: parte gia' un po' lontana (near, da fermi) e si allontana fino a far
+// alla velocita' massima della gara: si vede piu' strada davanti.
+export const RACE_ZOOM = { near: 0.86, far: 0.66 };
+
 /** Zona di mondo (in coordinate dello schermo non rimpicciolito) che puo' diventare visibile con la telecamera al massimo. */
+const farthest = Math.min(CAMERA_ZOOM.min, RACE_ZOOM.far);
 export const VIEW = {
-  left: CONFIG.playerX - CONFIG.playerX / CAMERA_ZOOM.min,
-  right: CONFIG.playerX + (CONFIG.width - CONFIG.playerX) / CAMERA_ZOOM.min,
-  bottom: CONFIG.level.baselineY + (CONFIG.height - CONFIG.level.baselineY) / CAMERA_ZOOM.min,
+  left: CONFIG.playerX - CONFIG.playerX / farthest,
+  right: CONFIG.playerX + (CONFIG.width - CONFIG.playerX) / farthest,
+  bottom: CONFIG.level.baselineY + (CONFIG.height - CONFIG.level.baselineY) / farthest,
 };
 
 // Scorrimento a pixel interi (prova: di norma spento): il mondo si sposta sempre di un numero intero di pixel, cosi'

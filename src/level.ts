@@ -1,6 +1,6 @@
 // Generatore del livello (terreno + piattaforme + oggetti). Nessuna dipendenza da Phaser:
 // si puo' testare da solo. Tutto in coordinate del mondo (x = px, z = altezza dalla linea base).
-import { CONFIG, VIEW } from './config';
+import { CAMERA_ZOOM, CONFIG } from './config';
 import type { HazardId, ObstacleDef, PickupDef } from './config';
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -328,7 +328,8 @@ export class Level {
           // Il nemico che carica parte quando entra nello schermo e corre incontro al player: lo incontra
           // prima del punto in cui e' stato messo (di `travel` px). Attorno a quel punto serve terreno piano e
           // libero: se serve lo si sposta piu' avanti, lasciando vuoto lo spazio prima; se il tratto non basta, niente.
-          const seen = VIEW.right - CONFIG.playerX + 60;   // distanza a cui entra in vista con la telecamera lontana
+          // distanza a cui entra in vista con la telecamera del Classic al massimo
+          const seen = (CONFIG.width - CONFIG.playerX) / CAMERA_ZOOM.min + 60;
           const travel = (ob.fly.speed * seen) / (p.speed + ob.fly.speed);
           const at = Math.max(x, lastObs + spacing * 1.4 + travel, seg.x0 + margin + 200 + travel);
           if (at < b) {

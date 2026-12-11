@@ -4,6 +4,8 @@ import { deadKey, getCharacter, loadSelected, runKey } from '../characters';
 import { openRules } from '../rules';
 import { openInstagram } from '../social';
 import { openPrivacy } from '../privacy';
+import { openRaceRules } from '../raceRules';
+import { fakeDuel } from '../online';
 
 // Carica tutte le immagini, prepara le animazioni e genera l'ombra del personaggio.
 export class BootScene extends Phaser.Scene {
@@ -47,6 +49,12 @@ export class BootScene extends Phaser.Scene {
       //   ?autostart&rules                   apre la schermata iniziale con il regolamento aperto
       //   ?autostart&insta                   apre la schermata iniziale con la finestra di Instagram
       //   ?autostart&select                  apre la scelta del personaggio
+      //   ?autostart&mode                    apre la scelta del gioco
+      //   ?autostart&race                    parte subito la Corsa dei cammelli
+      //   ?autostart&raceover&ms=65432       apre la schermata finale della corsa con quel tempo
+      //   ?autostart&race&ghost&t=20         corsa con un avversario finto (grafica delle sfide, senza rete)
+      //   ?autostart&raceover&ghost          schermata finale di una sfida vinta (=wait: avversario ancora in gara, =lost, =gone)
+      //   ?autostart&duel                    apre la sala sfide (serve aver fatto l'accesso; =demo o =invite: sala finta, senza rete)
       //   ?autostart&gameover&score=900&user=Mario   apre la schermata finale
       const q = new URLSearchParams(location.search);
       if (!import.meta.env.DEV || !q.has('autostart')) {
@@ -66,6 +74,29 @@ export class BootScene extends Phaser.Scene {
         openRules();
         // ?rules=2 lo apre gia' scorso fino in fondo (per fare gli screenshot della seconda parte)
         if (q.get('rules') === '2') document.querySelector('[data-rules-body]')?.scrollTo(0, 99999);
+      } else if (q.has('raceover')) {
+        const ms = Number(q.get('ms')) || 67131.42;
+        let duel: ReturnType<typeof fakeDuel> | undefined;
+        if (q.has('ghost')) {
+          duel = fakeDuel(CHARACTERS[1].id);
+          const how = q.get('ghost');
+          if (how === 'wait') duel.oppPos = { t: 60, x: 52000, z: 0, v: 1000, air: false };
+          else if (how === 'gone') duel.oppGone = true;
+          else duel.oppFinishMs = how === 'lost' ? ms - 1204.5 : ms + 812.25;
+          if (how === 'lost') duel.oppRematch = true;
+        }
+        this.scene.start('RaceOver', { name: q.get('user') ?? 'Test', player: q.get('user'), character, ms, report: Promise.resolve(null), duel });
+      } else if (q.has('duel')) {
+        this.scene.start('Duel', { name: 'Test', character, demo: q.get('duel') ?? '' });   // =demo: sala finta con giocatori, =invite: con un invito
+      } else if (q.has('race')) {
+        this.scene.start('Race', { name: 'Test', character, skip: Number(q.get('t')) || 0, ghost: q.has('ghost') });   // &t=20: gia' a 20 secondi di gara
+      } else if (q.has('mode')) {
+        this.scene.start('Mode', { name: 'Test' });
+        // ?mode=rules apre anche il regolamento della corsa (=rules2: gia' scorso in fondo)
+        if ((q.get('mode') ?? '').startsWith('rules')) {
+          openRaceRules();
+          if (q.get('mode') === 'rules2') document.querySelector('[data-rules-body]')?.scrollTo(0, 99999);
+        }
       } else if (q.has('privacy')) {
         this.scene.start('Name');
         openPrivacy();
@@ -73,7 +104,7 @@ export class BootScene extends Phaser.Scene {
         this.scene.start('Name');
         openInstagram();
       } else if (q.has('select')) {
-        this.scene.start('Select', { name: 'Test' });
+        this.scene.start('Select', { name: 'Test', mode: q.get('select') === 'race' ? 'race' : 'classic' });   // ?select=race: con i tasti della corsa
       } else {
         this.scene.start('Game', { name: 'Test', character, score, t: Number(q.get('t')) || 0, peek: Number(q.get('peek')) || 0, gifts: Number(q.get('gifts')) || 0 });
       }

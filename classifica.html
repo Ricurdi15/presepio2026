@@ -50,6 +50,13 @@
     td.gold { color: #ffd54a; font-weight: 700; }
     td.dim { color: #9aa5c4; }
     td.warn { color: #ff8a8a; }
+    .switch { display: flex; gap: 10px; margin: 0 0 14px; }
+    .switch button { flex: 1; padding: 12px 10px; font-size: 24px; }
+    .switch button.on { background: #a81c24; border-color: #a81c24; }
+    .pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 10px 0 0; font-size: 20px; color: #c9d0e6; }
+    .pager button { padding: 6px 18px; }
+    .pager button:disabled { opacity: 0.35; cursor: default; }
+    .stats .msg { grid-column: 1 / -1; }
     .msg { padding: 28px 20px; text-align: center; color: #9aa5c4; font-size: 22px; }
     .err { color: #ff8a8a; }
   </style>
@@ -62,14 +69,19 @@
       <span id="when">Caricamento...</span>
       <button id="reload" type="button">AGGIORNA</button>
     </div>
+    <div class="switch">
+      <button id="swClassic" type="button" class="on">CLASSIC</button>
+      <button id="swRace" type="button">CORSA DEI CAMMELLI</button>
+    </div>
     <div class="stats">
-      <div class="stat"><b id="nPlayers">–</b><span>giocatori in classifica</span></div>
-      <div class="stat"><b id="nWin">–</b><span>hanno raggiunto l'obiettivo</span></div>
-      <div class="stat"><b id="best">–</b><span>record</span></div>
+      <div class="stat"><b id="t1">–</b><span id="l1">giocatori in classifica</span></div>
+      <div class="stat"><b id="t2">–</b><span id="l2">hanno raggiunto l'obiettivo</span></div>
+      <div class="stat"><b id="t3">–</b><span id="l3">record</span></div>
     </div>
     <div class="board" id="board"><div class="msg">Caricamento...</div></div>
+    <div class="pager" id="board-pager"></div>
 
-    <h2>NUMERI</h2>
+    <h2>NUMERI DEL CLASSIC</h2>
     <div class="stats" id="numbers"><div class="msg">Caricamento...</div></div>
 
     <h2>GIORNO PER GIORNO</h2>
@@ -102,21 +114,48 @@
       board.appendChild(d);
     }
 
-    async function load() {
-      try {
-        const res = await fetch('/api/leaderboard?all=1', { cache: 'no-store' });
-        if (!res.ok) throw new Error('Errore ' + res.status);
-        const rows = (await res.json()).rows || [];
-        set('nPlayers', rows.length >= 100 ? '100+' : rows.length);
-        set('nWin', rows.filter((r) => r.score >= TARGET).length);
-        set('best', rows.length ? rows[0].score : '–');
-        when.textContent = 'Aggiornata alle ' + new Date().toLocaleTimeString('it-IT');
-        if (rows.length === 0) return message('Ancora nessun punteggio');
+    const PAGE = 15;   // righe per pagina, in tutte le liste
 
+    /** Tempo della corsa come m:ss.mmm */
+    const raceTime = (ms) => {
+      const t = Math.max(0, Math.round(ms));
+      return Math.floor(t / 60000) + ':' + String(Math.floor((t % 60000) / 1000)).padStart(2, '0') + '.' + String(t % 1000).padStart(3, '0');
+    };
+
+    /** Tasti "precedente / successiva" sotto una lista. onGo(pagina) viene chiamata al cambio pagina. */
+    function pager(el, page, total, onGo) {
+      el.innerHTML = '';
+      const pages = Math.max(1, Math.ceil(total / PAGE));
+      if (pages <= 1) return;
+      const mk = (text, to, off) => {
+        const bt = document.createElement('button');
+        bt.type = 'button';
+        bt.textContent = text;
+        bt.disabled = off;
+        bt.addEventListener('click', () => onGo(to));
+        return bt;
+      };
+      const info = document.createElement('span');
+      info.textContent = 'Pagina ' + (page + 1) + ' di ' + pages + '  (' + total + ' in tutto)';
+      el.append(mk('‹ Precedente', page - 1, page <= 0), info, mk('Successiva ›', page + 1, page >= pages - 1));
+    }
+
+    let game = 'classic';     // quale classifica si sta guardando
+    let boardRows = [];
+    let boardPage = 0;
+
+    function drawBoard() {
+      const race = game === 'race';
+      const pages = Math.max(1, Math.ceil(boardRows.length / PAGE));
+      boardPage = Math.min(Math.max(0, boardPage), pages - 1);
+      if (boardRows.length === 0) message(race ? 'Ancora nessun tempo' : 'Ancora nessun punteggio');
+      else {
         board.innerHTML = '';
-        rows.forEach((r, i) => {
+        boardRows.slice(boardPage * PAGE, boardPage * PAGE + PAGE).forEach((r, k) => {
+          const i = boardPage * PAGE + k;
+          const win = !race && r.score >= TARGET;
           const row = document.createElement('div');
-          row.className = 'row' + (i < 3 ? ' top' + (i + 1) : '') + (r.score >= TARGET ? ' win' : '');
+          row.className = 'row' + (i < 3 ? ' top' + (i + 1) : '') + (win || (race && i === 0) ? ' win' : '');
           // textContent e non HTML: i nomi li scelgono gli utenti
           const pos = document.createElement('span');
           pos.className = 'pos';
@@ -125,7 +164,7 @@
           name.className = 'name';
           name.textContent = r.name;
           row.append(pos, name);
-          if (r.score >= TARGET) {
+          if (win) {
             const tag = document.createElement('span');
             tag.className = 'tag';
             tag.textContent = 'OBIETTIVO';
@@ -133,15 +172,60 @@
           }
           const pts = document.createElement('span');
           pts.className = 'pts';
-          pts.textContent = r.score;
+          pts.textContent = race ? raceTime(r.ms) : r.score;
           row.appendChild(pts);
           board.appendChild(row);
         });
+      }
+      pager(document.getElementById('board-pager'), boardPage, boardRows.length, (p) => {
+        boardPage = p;
+        drawBoard();
+      });
+    }
+
+    async function load() {
+      const which = game;
+      const race = which === 'race';
+      try {
+        const res = await fetch(race ? '/api/race?all=1' : '/api/leaderboard?all=1', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Errore ' + res.status);
+        const rows = (await res.json()).rows || [];
+        if (which !== game) return;   // nel frattempo e' stato scelto l'altro gioco
+        boardRows = rows;
+        const n = rows.length >= 100 ? '100+' : rows.length;
+        if (race) {
+          const mid = rows.length ? rows[Math.floor((rows.length - 1) / 2)].ms : null;
+          set('t1', n); set('l1', 'cammellieri in classifica');
+          set('t2', rows.length ? raceTime(rows[0].ms) : '–'); set('l2', 'miglior tempo');
+          set('t3', mid === null ? '–' : raceTime(mid)); set('l3', 'tempo di metà classifica');
+        } else {
+          set('t1', n); set('l1', 'giocatori in classifica');
+          set('t2', rows.filter((r) => r.score >= TARGET).length); set('l2', "hanno raggiunto l'obiettivo");
+          set('t3', rows.length ? rows[0].score : '–'); set('l3', 'record');
+        }
+        when.textContent = 'Aggiornata alle ' + new Date().toLocaleTimeString('it-IT');
+        drawBoard();
       } catch (e) {
+        if (which !== game) return;
         when.textContent = 'Non aggiornata';
+        boardRows = [];
+        document.getElementById('board-pager').innerHTML = '';
         message('Classifica non disponibile in questo momento.', true);
       }
     }
+
+    function choose(which) {
+      if (game === which) return;
+      game = which;
+      boardPage = 0;
+      document.getElementById('swClassic').classList.toggle('on', which === 'classic');
+      document.getElementById('swRace').classList.toggle('on', which === 'race');
+      message('Caricamento...');
+      document.getElementById('board-pager').innerHTML = '';
+      load();
+    }
+    document.getElementById('swClassic').addEventListener('click', () => choose('classic'));
+    document.getElementById('swRace').addEventListener('click', () => choose('race'));
 
     // ---------- statistiche (da api/stats.js, solo in locale) ----------
     const dur = (sec) => {
@@ -154,8 +238,24 @@
     const dayName = (d) => new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
 
     /** Riempie una tabella: head = intestazioni, rows = righe di celle (testo, oppure [testo, classe]). */
-    function table(id, head, rows, empty) {
+    const tablePage = {};   // pagina corrente di ogni tabella (resta quella anche quando i dati si aggiornano)
+    function table(id, head, allRows, empty) {
       const t = document.getElementById(id);
+      let pg = document.getElementById(id + '-pager');
+      if (!pg) {
+        pg = document.createElement('div');
+        pg.className = 'pager';
+        pg.id = id + '-pager';
+        t.parentElement.after(pg);
+      }
+      const pages = Math.max(1, Math.ceil(allRows.length / PAGE));
+      const page = Math.min(Math.max(0, tablePage[id] || 0), pages - 1);
+      tablePage[id] = page;
+      const rows = allRows.slice(page * PAGE, page * PAGE + PAGE);
+      pager(pg, page, allRows.length, (p) => {
+        tablePage[id] = p;
+        table(id, head, allRows, empty);
+      });
       t.innerHTML = '';
       const tr = t.insertRow();
       for (const h of head) {
@@ -245,7 +345,11 @@
           : e && e.denied === 401
             ? "Le statistiche sono riservate: apri il gioco su questo browser, fai l'accesso con il tuo account e poi ricarica questa pagina."
             : 'Statistiche non disponibili in questo momento.';
-        for (const id of ['days', 'buckets', 'accounts', 'last']) document.getElementById(id).innerHTML = '';
+        for (const id of ['days', 'buckets', 'accounts', 'last']) {
+          document.getElementById(id).innerHTML = '';
+          const pg = document.getElementById(id + '-pager');
+          if (pg) pg.innerHTML = '';
+        }
         box.appendChild(m);
       }
     }

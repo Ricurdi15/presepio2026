@@ -34,6 +34,7 @@ export class NameScene extends Phaser.Scene {
   create(): void {
     const W = CONFIG.width;
     addBackdrop(this);
+    const session = getSession();
     if (this.textures.exists('logo')) {
       const logo = this.add.image(W / 2, 140, 'logo');
       logo.setScale(250 / logo.height);
@@ -42,9 +43,9 @@ export class NameScene extends Phaser.Scene {
     }
     addCredits(this);
 
-    const session = getSession();
-    if (session) this.showLoggedIn(session.username, session.best);
+    if (session) this.showLoggedIn(session.username);
     else this.showForm();
+    this.modesNote();
 
     // regolamento (comandi, vite, stelle, i tre doni)
     // e, accanto, i profili Instagram di chi ha fatto il gioco
@@ -60,19 +61,30 @@ export class NameScene extends Phaser.Scene {
     pill(W / 2 + 136, 'SEGUICI SU INSTAGRAM', () => openInstagram());
   }
 
-  /** Va alla scelta del Re. La prima volta (o dopo una registrazione) prima si apre il regolamento. */
+  /** Va alla scelta del gioco. La prima volta (o dopo una registrazione) prima si apre il regolamento. */
   private play(name: string): void {
     const go = (): void => {
-      if (this.sys.isActive()) this.scene.start('Select', { name });
+      if (this.sys.isActive()) this.scene.start('Mode', { name });
     };
     if (rulesSeen()) go();
     else openRules(go);
   }
 
-  private showLoggedIn(username: string, best: number): void {
+  /** I due giochi disponibili, scritti semplicemente sul lato sinistro (non sono tasti). */
+  private modesNote(): void {
+    const x = 96;
+    const line = (y: number, text: string, size: number, color: string, bold = true): void => {
+      this.add.text(x, y, text, textStyle(size, color, { fontStyle: bold ? 'bold' : '600', align: 'left' })).setOrigin(0, 0.5);
+    };
+    line(392, 'Classic', 32, '#ffffff');
+    line(422, 'punti, stelle e i tre doni', 20, '#c9d0e6', false);
+    line(468, 'Corsa dei cammelli', 32, '#ffffff');
+    line(498, 'gara a tempo, con sfide online 1 contro 1', 20, '#8cff9a', false);
+  }
+
+  private showLoggedIn(username: string): void {
     const W = CONFIG.width;
     this.add.text(W / 2, 330, `Ciao, ${username}!`, textStyle(48, '#ffd54a')).setOrigin(0.5);
-    if (best > 0) this.add.text(W / 2, 384, `Record personale: ${best}`, textStyle(28, '#c9d0e6')).setOrigin(0.5);
     makeButton(this, W / 2, 470, 300, 84, 'START', () => this.play(username));
     // L'accesso salvato potrebbe non valere piu' (account cancellato o accesso scaduto): in quel caso le partite
     // verrebbero salvate come ospite, fuori classifica. Si controlla subito e, se serve, si torna al modulo.

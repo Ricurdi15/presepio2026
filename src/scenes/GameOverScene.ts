@@ -144,8 +144,8 @@ export class GameOverScene extends Phaser.Scene {
     makeGhostButton(this, BX - BW / 2 + halfW / 2, smallY, halfW, smallH, 'CAMBIA PERSONAGGIO', () => {
       if (ready()) this.scene.start('Select', { name });
     }, win ? 22 : 24);
-    makeGhostButton(this, BX + BW / 2 - halfW / 2, smallY, halfW, smallH, 'MENU PRINCIPALE', () => {
-      if (ready()) this.scene.start('Name');
+    makeGhostButton(this, BX + BW / 2 - halfW / 2, smallY, halfW, smallH, 'CAMBIA GIOCO', () => {
+      if (ready()) this.scene.start('Mode', { name });
     }, win ? 22 : 24);
     this.input.keyboard?.on('keydown-ENTER', retry);
     addCredits(this);

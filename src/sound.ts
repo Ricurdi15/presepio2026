@@ -57,6 +57,23 @@ export const sfx = {
     tone(880, 880, 0.16, 0.11, 'triangle');
     tone(1320, 1320, 0.3, 0.11, 'triangle', 0.1);
   },
+  /** Stella presa (Corsa dei cammelli): un "tic" acuto e corto. */
+  star(): void {
+    tone(1500, 1900, 0.07, 0.06, 'sine');
+  },
+  /** Turbo: sale tanto piu' in alto quanto e' riuscito bene (power 0..1). */
+  turbo(power: number): void {
+    const top = 500 + 900 * Math.max(0, Math.min(1, power));
+    tone(260, top, 0.22, 0.1, 'sawtooth');
+  },
+  /** Urto contro un nemico o un gradino: un colpo basso. */
+  bump(): void {
+    tone(180, 70, 0.18, 0.12, 'square');
+  },
+  /** Conto alla rovescia (go = l'ultimo, piu' acuto). */
+  beep(go = false): void {
+    tone(go ? 1040 : 520, go ? 1040 : 520, go ? 0.4 : 0.12, 0.1, 'triangle');
+  },
   /** Tutti e tre i doni: piccola fanfara che sale. */
   allGifts(): void {
     [523, 659, 784, 1047].forEach((f, i) => tone(f, f, i === 3 ? 0.5 : 0.16, 0.12, 'triangle', 0.3 + i * 0.11));

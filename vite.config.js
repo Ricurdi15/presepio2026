@@ -11,7 +11,7 @@ function localApi() {
     configureServer(server) {
       // variabili di .env / .env.local -> process.env (senza sovrascrivere quelle gia' impostate)
       const env = loadEnv(server.config.mode, process.cwd(), '');
-      for (const k of ['MONGODB_URI', 'MONGODB_DB', 'JWT_SECRET']) {
+      for (const k of ['MONGODB_URI', 'MONGODB_DB', 'JWT_SECRET', 'ABLY_API_KEY', 'STATS_ADMINS']) {
         if (env[k] && !process.env[k]) process.env[k] = env[k];
       }
       const missing = ['MONGODB_URI', 'JWT_SECRET'].filter((k) => !process.env[k]);

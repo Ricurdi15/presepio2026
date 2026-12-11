@@ -81,10 +81,66 @@ export async function checkSession(): Promise<'ok' | 'gone' | 'unknown'> {
   }
 }
 
+/** I propri record nei due giochi (serve un account): punti nel Classic e miglior tempo nella corsa (null = nessuno). */
+export async function fetchMyBests(): Promise<{ best: number; raceBestMs: number | null }> {
+  const r = await call<{ best: number; raceBestMs?: number | null }>('/api/me');
+  return { best: r.best, raceBestMs: r.raceBestMs ?? null };
+}
+
 /** I primi 10, oppure (all = true) la classifica completa. */
 export async function fetchLeaderboard(all = false): Promise<ScoreRow[]> {
   const r = await call<{ rows: ScoreRow[] }>(all ? '/api/leaderboard?all=1' : '/api/leaderboard');
   return r.rows;
+}
+
+// ---------- Corsa dei cammelli ----------
+export interface RaceRow {
+  name: string;
+  ms: number;
+}
+
+export interface RaceReport {
+  guest: boolean;
+  bestMs: number | null;   // record personale (solo utenti con account)
+  isRecord: boolean;
+  expired: boolean;
+}
+
+/** Classifica dei tempi: i primi 10, oppure (all = true) i primi 100. */
+export async function fetchRaceBoard(all = false): Promise<RaceRow[]> {
+  const r = await call<{ rows: RaceRow[] }>(all ? '/api/race?all=1' : '/api/race');
+  return r.rows;
+}
+
+/** Registra una gara finita (anche da ospite). Con un account aggiorna il record se il tempo e' migliore. */
+export async function reportRace(info: { ms: number; track: number; name: string }): Promise<RaceReport> {
+  const r = await call<{ guest: boolean; bestMs: number | null; isRecord: boolean; authError: boolean }>('/api/race', info);
+  if (r.authError) clearSession();
+  return { guest: r.guest, bestMs: r.bestMs, isRecord: r.isRecord, expired: r.authError };
+}
+
+// ---------- Sfide in diretta ----------
+/** Permesso a tempo per collegarsi alle sfide con il proprio nome utente (serve un account). */
+export function fetchAblyToken(): Promise<{ token: string; name: string }> {
+  return call<{ token: string; name: string }>('/api/ably', {});
+}
+
+export interface DuelScore {
+  me: number;     // sfide vinte da me contro quell'avversario
+  them: number;   // sfide vinte da lui
+}
+
+/** Registra com'e' finita una sfida e ritorna il punteggio aggiornato tra i due. */
+export async function reportDuel(info: {
+  id: string;
+  round: number;
+  track: number;
+  opponent: string;
+  ms: number;
+  oppMs: number | null;
+  oppLeft: boolean;
+}): Promise<DuelScore> {
+  return (await call<{ score: DuelScore }>('/api/duel', info)).score;
 }
 
 /** Registra la partita sul server (anche se sei ospite). Se sei loggato aggiorna il tuo record. */

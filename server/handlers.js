@@ -8,7 +8,30 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // Larghi apposta: da una stessa rete (casa, scuola, ufficio) possono giocare in tanti.
 const LIMITS = { register: [30, 3600], login: [40, 600] };
 const MAX_POINTS_PER_SEC = 250;   // soglia di plausibilita' (controllo grossolano, non e' anti-cheat vero)
+// Corsa dei cammelli. track = numero del percorso (deve coincidere con RACE.track in src/race/track.ts): i tempi
+// valgono solo per quel percorso. minMs = tempo sotto il quale una gara e' impossibile (lunghezza / velocita' massima).
+const RACE = { track: 1, minMs: 38000, maxMs: 15 * 60 * 1000 };
+// Sfide in diretta (Ably): nomi dei canali. Devono coincidere con quelli in src/online.ts.
+const DUEL = { lobby: 'presepio-lobby', channel: 'presepio-duel' };
 const DUMMY_HASH = bcrypt.hashSync('password-finta', 10);
+
+/**
+ * Chi ha vinto una sfida (a, b = nomi in minuscolo), o null se non si sa ancora. Per ciascuno vale il tempo mandato
+ * da lui; se manca, quello riferito dall'avversario. Chi abbandona perde contro chi e' arrivato.
+ */
+function duelWinner(d, a, b) {
+  const t = (n) => {
+    const own = d.ms && d.ms[n];
+    const seen = d.claim && d.claim[n];
+    return typeof own === 'number' ? own : typeof seen === 'number' ? seen : null;
+  };
+  const ta = t(a);
+  const tb = t(b);
+  if (ta !== null && tb !== null) return ta < tb ? a : tb < ta ? b : null;
+  if (ta !== null && d.left && d.left[b]) return a;
+  if (tb !== null && d.left && d.left[a]) return b;
+  return null;
+}
 
 function send(res, status, body) {
   res.setHeader('Cache-Control', 'no-store');
@@ -157,7 +180,9 @@ export function makeHandlers(getDb) {
     let user = null;
     try { user = await db.collection('users').findOne({ _id: new ObjectId(auth.sub) }); } catch { user = null; }
     if (!user) return send(res, 401, { error: 'Account non trovato' });
-    send(res, 200, { username: user.username, best: user.best ?? 0 });
+    // raceBestMs = miglior tempo nella Corsa dei cammelli sul percorso attuale (null se non ne ha)
+    const raceBestMs = user.raceTrack === RACE.track && user.raceBestMs > 0 ? user.raceBestMs : null;
+    send(res, 200, { username: user.username, best: user.best ?? 0, raceBestMs });
   });
 
   // Ogni partita viene registrata (anche quella degli ospiti). Solo gli utenti loggati
@@ -228,5 +253,153 @@ export function makeHandlers(getDb) {
     send(res, 200, { rows: rows.map((r) => ({ name: r.username, score: r.best })) });
   });
 
-  return { register, login, me, game, leaderboard };
+  // Corsa dei cammelli: GET = classifica dei tempi (il piu' basso vince), POST = registra una gara finita.
+  const race = safe(async (req, res) => {
+    const db = await getDb();
+    const users = db.collection('users');
+    if (req.method === 'GET') {
+      const all = new URL(req.url ?? '', 'http://localhost').searchParams.has('all');
+      const rows = await users
+        .find({ raceTrack: RACE.track, raceBestMs: { $gt: 0 } })
+        .sort({ raceBestMs: 1, raceBestAt: 1 })
+        .limit(all ? 100 : 10)
+        .project({ username: 1, raceBestMs: 1 })
+        .toArray();
+      return send(res, 200, { track: RACE.track, rows: rows.map((r) => ({ name: r.username, ms: r.raceBestMs })) });
+    }
+    if (req.method !== 'POST') return send(res, 405, { error: 'Metodo non consentito' });
+    const b = readBody(req);
+    const ms = b.ms;
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0 || ms > RACE.maxMs) return send(res, 400, { error: 'Tempo non valido' });
+    if (b.track !== RACE.track) return send(res, 409, { error: 'Versione del gioco non aggiornata: ricarica la pagina' });
+
+    const header = req.headers.authorization || '';
+    let authError = false;
+    let user = null;
+    if (header) {
+      const auth = verifyHeader(header);
+      if (auth) {
+        try { user = await users.findOne({ _id: new ObjectId(auth.sub) }); } catch { user = null; }
+      }
+      if (!user) authError = true;
+    }
+    const time = Math.round(ms * 1000) / 1000;          // al millesimo di millisecondo: i pareggi sono rarissimi
+    const suspicious = time < RACE.minMs;
+    const guestName = typeof b.name === 'string' ? b.name.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) : '';
+    await db.collection('races').insertOne({
+      userId: user ? user._id : null,
+      name: user ? user.username : guestName || 'Ospite',
+      guest: !user,
+      ms: time,
+      track: RACE.track,
+      suspicious,
+      at: new Date(),
+    });
+
+    const had = user && user.raceTrack === RACE.track && user.raceBestMs > 0 ? user.raceBestMs : null;
+    let best = had;
+    let isRecord = false;
+    if (user && !suspicious && (had === null || time < had)) {
+      const r = await users.updateOne(
+        { _id: user._id, $or: [{ raceTrack: { $ne: RACE.track } }, { raceBestMs: { $exists: false } }, { raceBestMs: { $gt: time } }] },
+        { $set: { raceBestMs: time, raceBestAt: new Date(), raceTrack: RACE.track } },
+      );
+      if (r.modifiedCount === 1) {
+        best = time;
+        isRecord = true;
+      }
+    }
+    send(res, 200, { guest: !user, bestMs: best, isRecord, authError });
+  });
+
+  /** Chi sta chiamando, se ha un accesso valido e l'account esiste ancora (altrimenti null). */
+  async function currentUser(req, db) {
+    const auth = verifyHeader((req.headers && req.headers.authorization) || '');
+    if (!auth) return null;
+    try { return await db.collection('users').findOne({ _id: new ObjectId(auth.sub) }); } catch { return null; }
+  }
+
+  // Sfide in diretta: il gioco chiede qui un "permesso" a tempo per collegarsi ad Ably con il proprio nome utente.
+  // La chiave segreta di Ably resta sul server; il permesso vale solo per la sala d'attesa e i canali delle sfide.
+  const ably = safe(async (req, res) => {
+    const key = process.env.ABLY_API_KEY || '';
+    const cut = key.indexOf(':');
+    if (cut < 1) return send(res, 503, { error: 'Sfide online non disponibili' });
+    const db = await getDb();
+    const user = await currentUser(req, db);
+    if (!user) return send(res, 401, { error: 'Per le sfide online serve un account: accedi o registrati' });
+    const token = jwt.sign(
+      {
+        'x-ably-capability': JSON.stringify({
+          [DUEL.lobby]: ['subscribe', 'publish', 'presence'],
+          [`${DUEL.channel}:*`]: ['subscribe', 'publish', 'presence'],
+        }),
+        'x-ably-clientId': user.username,
+      },
+      key.slice(cut + 1),
+      { algorithm: 'HS256', keyid: key.slice(0, cut), expiresIn: 3600 },
+    );
+    send(res, 200, { token, name: user.username });
+  });
+
+  /** Punteggio delle sfide tra due giocatori (nomi in minuscolo): quante ne ha vinte ciascuno. */
+  async function duelScore(db, me, opp) {
+    const pair = [me, opp].sort().join('|');
+    const rows = await db.collection('duels').find({ pair }).sort({ at: -1 }).limit(500).toArray();
+    let mine = 0;
+    let theirs = 0;
+    for (const d of rows) {
+      const w = duelWinner(d, me, opp);
+      if (w === me) mine++;
+      else if (w === opp) theirs++;
+    }
+    return { me: mine, them: theirs };
+  }
+
+  // Sfide 1 contro 1. POST = registra come e' finita una sfida (ognuno dei due manda il proprio tempo e quello che
+  // ha visto dell'avversario); GET ?vs=nome = punteggio delle sfide contro quel giocatore.
+  const duel = safe(async (req, res) => {
+    const db = await getDb();
+    const user = await currentUser(req, db);
+    if (!user) return send(res, 401, { error: 'Accesso richiesto' });
+    const me = user.usernameLower;
+    const isGet = req.method === 'GET';
+    if (!isGet && req.method !== 'POST') return send(res, 405, { error: 'Metodo non consentito' });
+    const b = isGet ? {} : readBody(req);
+    const rawOpp = isGet ? new URL(req.url ?? '', 'http://localhost').searchParams.get('vs') : b.opponent;
+    if (typeof rawOpp !== 'string' || !USERNAME_RE.test(rawOpp)) return send(res, 400, { error: 'Avversario non valido' });
+    const opp = rawOpp.toLowerCase();
+    if (opp === me) return send(res, 400, { error: 'Avversario non valido' });
+    if (isGet) return send(res, 200, { score: await duelScore(db, me, opp) });
+
+    if (!(await db.collection('users').findOne({ usernameLower: opp }, { projection: { _id: 1 } }))) {
+      return send(res, 400, { error: 'Avversario non valido' });
+    }
+    if (typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{6,40}$/.test(b.id)) return send(res, 400, { error: 'Sfida non valida' });
+    const round = Number.isInteger(b.round) && b.round >= 1 && b.round <= 999 ? b.round : 1;
+    if (b.track !== RACE.track) return send(res, 409, { error: 'Versione del gioco non aggiornata: ricarica la pagina' });
+    const time = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= RACE.minMs && v <= RACE.maxMs ? Math.round(v * 1000) / 1000 : null);
+    const pair = [me, opp].sort().join('|');
+    const set = {};
+    const ms = time(b.ms);
+    const oppMs = time(b.oppMs);
+    if (ms !== null) set[`ms.${me}`] = ms;                 // il proprio tempo: vale sempre
+    if (oppMs !== null) set[`claim.${opp}`] = oppMs;       // quello dell'avversario: vale solo finche' non lo manda lui
+    if (b.oppLeft === true) set[`left.${opp}`] = true;     // l'avversario ha abbandonato
+    const _id = `${b.id}:${round}`;
+    const col = db.collection('duels');
+    const had = await col.findOne({ _id });
+    if (had && had.pair !== pair) return send(res, 403, { error: 'Sfida non valida' });
+    if (!had) {
+      try {
+        await col.insertOne({ _id, pair, track: RACE.track, at: new Date() });
+      } catch (e) {
+        if (!e || e.code !== 11000) throw e;   // l'ha appena creata l'avversario: va bene
+      }
+    }
+    if (Object.keys(set).length) await col.updateOne({ _id, pair }, { $set: set });
+    send(res, 200, { score: await duelScore(db, me, opp) });
+  });
+
+  return { register, login, me, game, leaderboard, race, ably, duel };
 }
