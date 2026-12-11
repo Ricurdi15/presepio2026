@@ -3,6 +3,7 @@ import { CONFIG } from '../config';
 import { fetchRaceBoard, reportDuel } from '../api';
 import type { RaceReport } from '../api';
 import { addBackdrop } from '../backdrop';
+import { boardWindowOpen, closeBoardWindow, openBoardWindow } from '../boardWindow';
 import { closeOnline } from '../online';
 import type { Duel } from '../online';
 import { formatMs } from '../race/sim';
@@ -56,7 +57,12 @@ export class RaceOverScene extends Phaser.Scene {
     }
 
     // ----- classifica dei tempi -----
-    this.add.text(RX - 220, 60, 'CLASSIFICA TEMPI', textStyle(42, '#ffffff', { fontStyle: 'bold' })).setOrigin(0, 0.5);
+    this.add.text(RX - 220, 60, 'CLASSIFICA TEMPI', textStyle(36, '#ffffff', { fontStyle: 'bold' })).setOrigin(0, 0.5);
+    // classifica completa (i primi 100), in una finestra che scorre
+    makeGhostButton(this, RX + 220 - 80, 60, 160, 44, 'VEDI TUTTA', () =>
+      openBoardWindow('CLASSIFICA TEMPI', async () => (await fetchRaceBoard(true)).map((r) => ({ name: r.name, value: formatMs(r.ms) })), 'Ancora nessun tempo'),
+    );
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, closeBoardWindow);
     const loading = this.add.text(RX, 200, 'Caricamento...', textStyle(24, '#9aa5c4')).setOrigin(0.5);
     const showBoard = async (isGuest: boolean): Promise<void> => {
       try {
@@ -99,7 +105,7 @@ export class RaceOverScene extends Phaser.Scene {
 
     // Per mezzo secondo i tasti non rispondono: chi stava ancora toccando lo schermo non li preme per sbaglio.
     const openedAt = performance.now();
-    const ready = (): boolean => performance.now() - openedAt > 500;
+    const ready = (): boolean => !boardWindowOpen() && performance.now() - openedAt > 500;
     const BW = 520;
     const half = (BW - 12) / 2;
     addCredits(this);

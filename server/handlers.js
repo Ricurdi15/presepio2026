@@ -19,7 +19,7 @@ const DUMMY_HASH = bcrypt.hashSync('password-finta', 10);
  * Chi ha vinto una sfida (a, b = nomi in minuscolo), o null se non si sa ancora. Per ciascuno vale il tempo mandato
  * da lui; se manca, quello riferito dall'avversario. Chi abbandona perde contro chi e' arrivato.
  */
-function duelWinner(d, a, b) {
+export function duelWinner(d, a, b) {
   const t = (n) => {
     const own = d.ms && d.ms[n];
     const seen = d.claim && d.claim[n];

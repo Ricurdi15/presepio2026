@@ -81,19 +81,19 @@
     <div class="board" id="board"><div class="msg">Caricamento...</div></div>
     <div class="pager" id="board-pager"></div>
 
-    <h2>NUMERI DEL CLASSIC</h2>
+    <h2 id="h-numbers">NUMERI DEL CLASSIC</h2>
     <div class="stats" id="numbers"><div class="msg">Caricamento...</div></div>
 
     <h2>GIORNO PER GIORNO</h2>
     <div class="scroll"><table id="days"></table></div>
 
-    <h2>PUNTEGGI DELLE PARTITE</h2>
+    <h2 id="h-buckets">PUNTEGGI DELLE PARTITE</h2>
     <div class="scroll"><table id="buckets"></table></div>
 
     <h2>ACCOUNT</h2>
     <div class="scroll"><table id="accounts"></table></div>
 
-    <h2>ULTIME PARTITE</h2>
+    <h2 id="h-last">ULTIME PARTITE</h2>
     <div class="scroll"><table id="last"></table></div>
   </main>
 
@@ -222,7 +222,13 @@
       document.getElementById('swRace').classList.toggle('on', which === 'race');
       message('Caricamento...');
       document.getElementById('board-pager').innerHTML = '';
+      // anche le statistiche sotto sono quelle del gioco scelto: si riparte dalla prima pagina di ogni tabella
+      for (const k of Object.keys(tablePage)) tablePage[k] = 0;
+      set('h-numbers', which === 'race' ? 'NUMERI DELLA CORSA DEI CAMMELLI' : 'NUMERI DEL CLASSIC');
+      set('h-buckets', which === 'race' ? 'TEMPI DELLE GARE' : 'PUNTEGGI DELLE PARTITE');
+      set('h-last', which === 'race' ? 'ULTIME GARE' : 'ULTIME PARTITE');
       load();
+      loadStats();
     }
     document.getElementById('swClassic').addEventListener('click', () => choose('classic'));
     document.getElementById('swRace').addEventListener('click', () => choose('race'));
@@ -282,16 +288,66 @@
       }
     }
 
+    function tilesInto(box, tiles) {
+      box.innerHTML = '';
+      for (const [value, label, note] of tiles) {
+        const div = document.createElement('div');
+        div.className = 'stat';
+        const b = document.createElement('b');
+        b.textContent = value;
+        if (String(value).length > 7) b.style.fontSize = '28px';
+        const span = document.createElement('span');
+        span.textContent = label;
+        const small = document.createElement('small');
+        small.textContent = note;
+        div.append(b, span, small);
+        box.appendChild(div);
+      }
+    }
+
+    /** Statistiche della Corsa dei cammelli (gare da soli e sfide). */
+    function drawRaceStats(box, d) {
+      const u = d.users, r = d.races, s = d.duels;
+      const t = (ms) => (ms ? raceTime(ms) : '–');
+      tilesInto(box, [
+        [u.played, 'iscritti che hanno corso', pct(u.played, u.total) + ' dei ' + u.total + ' iscritti'],
+        [u.ranked, 'iscritti in classifica', 'con un tempo valido'],
+        [r.total, 'gare finite', r.today + ' oggi'],
+        [r.registered, 'gare di iscritti', pct(r.registered, r.total) + ' del totale'],
+        [r.guests, 'gare di ospiti', r.guestNames + ' nomi diversi'],
+        [t(r.bestMs), 'miglior tempo', 'il piu\' lento: ' + t(r.worstMs)],
+        [t(r.avgMs), 'tempo medio', 'su tutte le gare finite'],
+        [dur(r.totalMs / 1000), 'tempo di gara totale', 'somma di tutte le gare'],
+        [u.played ? (r.registered / u.played).toFixed(1) : '–', 'gare per iscritto', 'tra chi ha corso'],
+        [s.total, 'sfide 1 contro 1', s.today + ' oggi'],
+        [s.players, 'giocatori che hanno sfidato', (s.pairs === 1 ? '1 coppia' : s.pairs + ' coppie diverse')],
+        [s.total - s.decided, 'sfide senza vincitore', 'abbandonate o non concluse'],
+        [r.suspicious, 'gare sospette', 'tempo troppo basso per essere vero'],
+      ]);
+      table('days', ['Giorno', 'Gare', 'di ospiti', 'Persone', 'Miglior tempo', 'Tempo di gara', 'Sfide'],
+        d.perDay.map((x) => [dayName(x.day), x.races, x.guests, x.people, t(x.best), dur(x.ms / 1000), x.duels]));
+      const labels = { 0: 'sotto 0:46', 46000: 'da 0:46 a 0:48', 48000: 'da 0:48 a 0:50', 50000: 'da 0:50 a 0:55', 55000: 'da 0:55 a 1:00', 60000: 'da 1:00 a 1:10', 70000: 'oltre 1:10' };
+      table('buckets', ['Tempo', 'Gare', 'Quota'], d.buckets.map((b) => [labels[b.from] || String(b.from), b.n, pct(b.n, r.total)]));
+      table('accounts', ['Nome utente', 'Miglior tempo', 'Gare', 'Tempo di gara', 'Sfide', 'Sfide vinte', 'Ultima gara'],
+        d.accounts.map((a) => [a.name, [t(a.bestMs), 'gold'], a.races, dur(a.ms / 1000), a.duels, a.duelsWon, dateTime(a.last)]), 'Nessun iscritto ha ancora corso');
+      table('last', ['Quando', 'Nome', 'Tipo', 'Tempo'],
+        d.lastRaces.map((x) => [dateTime(x.at), x.name, [x.guest ? 'ospite' : 'iscritto', x.guest ? 'dim' : ''],
+          [raceTime(x.ms) + (x.suspicious ? ' (sospetta)' : ''), x.suspicious ? 'warn' : '']]), 'Ancora nessuna gara');
+    }
+
     async function loadStats() {
       const box = document.getElementById('numbers');
+      const which = game;
       try {
         // l'accesso e' quello del gioco, salvato in questo browser
         let token = '';
         try { token = (JSON.parse(localStorage.getItem('runner_session_v1') || 'null') || {}).token || ''; } catch { /* ignora */ }
-        const res = await fetch('/api/stats', { cache: 'no-store', headers: token ? { Authorization: 'Bearer ' + token } : {} });
+        const res = await fetch(which === 'race' ? '/api/stats?game=race' : '/api/stats', { cache: 'no-store', headers: token ? { Authorization: 'Bearer ' + token } : {} });
         if (res.status === 401 || res.status === 403) throw Object.assign(new Error('accesso'), { denied: res.status });
         if (!res.ok) throw new Error('Errore ' + res.status);
         const d = await res.json();
+        if (which !== game) return;   // nel frattempo e' stato scelto l'altro gioco
+        if (which === 'race') return drawRaceStats(box, d);
         const u = d.users, g = d.games;
         const tiles = [
           [u.total, 'utenti iscritti', u.today + ' oggi'],
@@ -337,6 +393,7 @@
           d.lastGames.map((r) => [dateTime(r.at), r.name, [r.guest ? 'ospite' : 'iscritto', r.guest ? 'dim' : ''],
             [r.score + (r.suspicious ? ' (sospetta)' : ''), r.suspicious ? 'warn' : r.score >= TARGET ? 'gold' : ''], dur(r.durationSec)]));
       } catch (e) {
+        if (which !== game) return;
         box.innerHTML = '';
         const m = document.createElement('div');
         m.className = 'msg err';
@@ -359,7 +416,9 @@
       loadStats();
     };
     document.getElementById('reload').addEventListener('click', refresh);
-    refresh();
+    // classifica.html#corsa apre direttamente la parte della Corsa dei cammelli
+    if (location.hash === '#corsa') choose('race');
+    else refresh();
     setInterval(refresh, 30000);
   </script>
 </body>
