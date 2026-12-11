@@ -46,7 +46,7 @@ function html(): string {
     <p style="${p}">Ogni stella toccata dà comunque un piccolo scatto.</p>
 
     <div style="${h}">LA PARTENZA</div>
-    <p style="${p}">Premi il turbo <b>subito dopo il VIA</b> per partire con uno scatto: più sei a tempo, più è forte. Se lo premi <b>prima</b> del VIA è partenza falsa e lo scatto lo perdi.</p>
+    <p style="${p}">Premi il turbo <b>subito dopo il VIA</b> per partire con uno scatto: più sei a tempo, più è forte. Alla partenza la barra del turbo <b>non si vede</b>: conta solo il tuo tempismo sul VIA. Se lo premi <b>prima</b> del VIA è partenza falsa e lo scatto lo perdi.</p>
 
     <div style="${h}">LA SERIE</div>
     <p style="${p}">Più turbo riusciti di fila (barra oltre il ${Math.round(RACE.goodFill * 100)}%) rendono i successivi <b>più potenti</b>, fino a ${RACE.streakMax}. Un turbo debole, una stella mancata o un urto azzerano la serie.</p>

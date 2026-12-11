@@ -579,12 +579,11 @@ export class RaceScene extends Phaser.Scene {
     // barra del turbo
     const bx = C.width / 2 - BAR_W / 2;
     const by = C.height - 84;
-    const bar = sim.bar();
-    g.fillStyle(0x10163a, 0.85).fillRect(bx - 5, by - 5, BAR_W + 10, BAR_H + 10);
-    g.fillStyle(0x2e3560).fillRect(bx, by, BAR_W, BAR_H);
-    // la zona "buona" (da goodFill in su) e' segnata sul fondo
-    g.fillStyle(0x4a5390).fillRect(bx + BAR_W * RACE.goodFill, by, BAR_W * (1 - RACE.goodFill), BAR_H);
-    let label = '';
+    // alla partenza la barra non si vede: lo scatto va preso "a orecchio" sul VIA, senza riferimenti
+    const atStart = sim.t < RACE.window;
+    const bar = atStart ? null : sim.bar();
+    if (!atStart) this.drawBarFrame(g, bx, by);
+    let label = atStart && sim.t < 0 && !this.waiting ? 'ASPETTA IL VIA...' : '';
     if (bar) {
       const f = Phaser.Math.Clamp(bar.fill, 0, 1);
       const col = f >= 0.9 ? 0x8cff9a : f >= RACE.goodFill ? 0xffd54a : 0xffa13a;
@@ -593,14 +592,21 @@ export class RaceScene extends Phaser.Scene {
         // turbo gia' premuto: resta il segno di dove e' stato preso
         g.fillStyle(0xffffff).fillRect(bx + BAR_W * bar.locked - 3, by - 6, 6, BAR_H + 12);
         label = bar.taken ? '' : 'TURBO PRONTO: PRENDI LA STELLA!';
-      } else if (sim.t < RACE.window && sim.t > -RACE.countdown) {
-        label = sim.t < 0 ? 'ASPETTA IL VIA...' : 'TURBO!';
-      } else {
-        label = bar.air ? 'STELLA IN ARIA: SALTA E TURBO' : 'STELLA A TERRA: TURBO';
-      }
+      } else label = bar.air ? 'STELLA IN ARIA: SALTA E TURBO' : 'STELLA A TERRA: TURBO';
     }
     this.barText.setText(label);
+    this.drawButtons(g, dt);
+  }
 
+  private drawBarFrame(g: Phaser.GameObjects.Graphics, bx: number, by: number): void {
+    g.fillStyle(0x10163a, 0.85).fillRect(bx - 5, by - 5, BAR_W + 10, BAR_H + 10);
+    g.fillStyle(0x2e3560).fillRect(bx, by, BAR_W, BAR_H);
+    // la zona "buona" (da goodFill in su) e' segnata sul fondo
+    g.fillStyle(0x4a5390).fillRect(bx + BAR_W * RACE.goodFill, by, BAR_W * (1 - RACE.goodFill), BAR_H);
+  }
+
+  private drawButtons(g: Phaser.GameObjects.Graphics, dt: number): void {
+    const C = CONFIG;
     // i due tasti (solo un aiuto visivo: vale tutta la meta' dello schermo)
     this.turboFlash = Math.max(0, this.turboFlash - dt * 4);
     this.jumpFlash = Math.max(0, this.jumpFlash - dt * 4);
