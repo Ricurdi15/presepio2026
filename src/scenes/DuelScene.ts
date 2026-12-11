@@ -60,7 +60,7 @@ export class DuelScene extends Phaser.Scene {
     this.lastActive = performance.now();
     addBackdrop(this, false);
     this.add.text(W / 2, 62, 'SFIDA ONLINE', textStyle(54, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5);
-    this.add.text(W / 2, 108, 'Corsa dei cammelli · 1 contro 1 in diretta', textStyle(24, '#c9d0e6')).setOrigin(0.5);
+    this.add.text(W / 2, 108, 'Corsa dei cammelli · 1 contro 1 online', textStyle(24, '#c9d0e6')).setOrigin(0.5);
     const back = this.add
       .text(40, 34, '‹ Indietro', textStyle(28, '#c9d0e6', { fontStyle: 'bold' }))
       .setOrigin(0, 0.5)
