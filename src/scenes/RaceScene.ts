@@ -193,7 +193,34 @@ export class RaceScene extends Phaser.Scene {
     this.applyAmbient();
 
     // ---------- comandi: meta' sinistra dello schermo = turbo, meta' destra = salto ----------
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    // Solo da soli: tasto per ricominciare subito la gara (in alto a sinistra, lontano dai pollici). Su PC: tasto R.
+    let restartZone: Phaser.GameObjects.Zone | null = null;
+    if (!this.duel) {
+      const restart = (): void => {
+        if (this.leaving) return;
+        this.leaving = true;
+        this.scene.restart({ name: this.playerName, character: this.character });
+      };
+      const bw = 190;
+      const bh = 50;
+      const bx = 24 + bw / 2;
+      const by = 22 + bh / 2;
+      const bg = this.add.graphics().setDepth(HUD);
+      const paint = (hover: boolean): void => {
+        bg.clear();
+        bg.fillStyle(0x8a90a8, 0.9).fillRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, 8);
+        bg.fillStyle(hover ? 0x2e3560 : 0x1c2140, 0.92).fillRoundedRect(bx - bw / 2 + 2, by - bh / 2 + 2, bw - 4, bh - 4, 6);
+      };
+      paint(false);
+      this.add.text(bx, by, '↻  RICOMINCIA', textStyle(24, '#ffffff', { fontStyle: 'bold' })).setOrigin(0.5).setDepth(HUD + 1);
+      restartZone = this.add.zone(bx, by, bw, bh).setDepth(HUD + 2).setInteractive({ useHandCursor: true });
+      restartZone.on('pointerover', () => paint(true));
+      restartZone.on('pointerout', () => paint(false));
+      restartZone.on('pointerdown', restart);
+      this.input.keyboard?.on('keydown-R', restart);
+    }
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (restartZone && over.includes(restartZone)) return;   // il tocco sul tasto non e' un turbo
       if (p.x < C.width / 2) this.turbo(p.event?.timeStamp);
       else {
         this.jumpPointers.add(p.id);
